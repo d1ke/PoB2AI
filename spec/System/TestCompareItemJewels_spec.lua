@@ -24,6 +24,7 @@ describe("CompareTab item jewel sockets", function()
 		local compareTab = build.compareTab
 		assert.is_true(compareTab:ImportBuild(build:SaveDB("test"), "Copy"))
 		compareTab.compareViewMode = "ITEMS"
+		compareTab.itemsShowOnlyDifferences = false
 		local drawnText = { }
 		_G.DrawString = function(x, y, align, height, font, text)
 			table.insert(drawnText, text)

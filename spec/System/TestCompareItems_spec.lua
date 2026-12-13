@@ -7,6 +7,7 @@ describe("CompareTab items", function()
 		local compareTab = build.compareTab
 		assert.is_true(compareTab:ImportBuild(build:SaveDB("test"), "Copy"))
 		compareTab.compareViewMode = "ITEMS"
+		compareTab.itemsShowOnlyDifferences = false
 		local viewPort = { x = 0, y = 0, width = 1600, height = 400 }
 
 		compareTab:Draw(viewPort, { })

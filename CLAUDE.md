@@ -40,7 +40,9 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   `load_build`, `export_build`, `summary`, `stats`, `set_level`, `add_skill`, `set_main_skill`, `equip_item`,
   `allocate_nodes`, `deallocate_nodes`, `what_if`, `search_uniques`, `find_nodes`, `rank_supports`, `affix_values`,
   `replace_gem`, `open_build`, `get_config`/`set_config`,
-  `compare_add`/`compare_list`/`compare_remove`/`compare_clear`, `mod_support` (отчёт о поддержке модов, только headless).
+  `compare_add`/`compare_list`/`compare_remove`/`compare_clear`, `compare_show` (переключить окно на вкладку Compare:
+  `view` summary/tree/skills/items/calcs/config и/или сравнение по `index`/`label`; CLI `compare-show`),
+  `mod_support` (отчёт о поддержке модов, только headless).
   `what_if` — пакет вариантов (предмет в слот / ноды с путём / снятие нод) через `calcs.getMiscCalculator`,
   билд не меняется; ошибка одного варианта не ломает остальные.
 - `ai/pob2ai/lua/server.lua` — транспорт headless: долгоживущий PoB, JSON-строки по stdin/stdout
@@ -60,7 +62,10 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   (`GetStatRows` + `DrawStatList`, тест `spec/System/TestCompareSummary_spec.lua`): колонки Stat | Difference |
   билд | сравнение с шириной по содержимому, флажок «Show only differences» (по умолчанию включён, как в Calcs),
   длинная метка сравниваемого билда в заголовке заменяется на «Compare» (полная видна в «Compare with»),
-  чередование фона строк и подсветка строки под курсором; шаблоны в `ModParser.lua` + `ModCache.lua`
+  чередование фона строк и подсветка строки под курсором; тот же флажок (по умолчанию включён) на Skills
+  (скрывает группы с теми же гемами, уровнями, качеством), Items (скрывает слоты с тем же предметом, в т.ч. джуэлы)
+  и Config (скрывает одинаковые опции, кнопка «Show All Configurations» при этом неактивна); спеки Items с копией
+  билда выключают флажок; шаблоны в `ModParser.lua` + `ModCache.lua`
   (см. `ai/MOD_SUPPORT.md`).
 - **Правила GUI-режима**: открытый билд принадлежит пользователю — в GUI разрешены только чтение, `what_if`
   и `compare_*`; правки делаются в headless-движке, результат показывается во вкладке Compare

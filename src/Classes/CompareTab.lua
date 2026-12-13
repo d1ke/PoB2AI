@@ -152,6 +152,9 @@ function CompareTabClass:CompareTab(primaryBuild)
 	self.calcsTooltip = new("Tooltip"):Tooltip()
 	self.calcsShowOnlyDifferences = true
 	self.summaryShowOnlyDifferences = true
+	self.itemsShowOnlyDifferences = true
+	self.skillsShowOnlyDifferences = true
+	self.configShowOnlyDifferences = true
 
 	-- Interactive config controls state
 	self.configControls = {}        -- { var -> { control, varData } }
@@ -782,6 +785,19 @@ function CompareTabClass:InitControls()
 	self.controls.summaryShowOnlyDifferencesCheck.shown = function()
 		return self.compareViewMode == "SUMMARY" and self:GetActiveCompare() ~= nil
 	end
+	for _, view in ipairs({ { "items", "ITEMS", "Show only the slots whose items differ between both builds." },
+			{ "skills", "SKILLS", "Show only the skill groups that differ between both builds." },
+			{ "config", "CONFIG", "Show only the options set differently in both builds (hides options that are always shown)." } }) do
+		local prefix, mode, tooltipText = view[1], view[2], view[3]
+		local check = new("CheckBoxControl"):CheckBoxControl(nil, { 0, 0, 18 }, "Show only differences", function(state)
+			self[prefix .. "ShowOnlyDifferences"] = state
+			self.scrollY = 0
+		end, tooltipText)
+		check.shown = function()
+			return self.compareViewMode == mode and self:GetActiveCompare() ~= nil
+		end
+		self.controls[prefix .. "ShowOnlyDifferencesCheck"] = check
+	end
 
 	-- ============================================================
 	-- Tree footer controls (visible only in TREE view mode with a comparison loaded)
@@ -989,6 +1005,9 @@ function CompareTabClass:InitControls()
 		end)
 	self.controls.configToggleBtn.shown = function()
 		return self.compareViewMode == "CONFIG" and self:GetActiveCompare() ~= nil
+	end
+	self.controls.configToggleBtn.enabled = function()
+		return not self.configShowOnlyDifferences
 	end
 
 	-- Config view: search bar
@@ -1883,6 +1902,10 @@ function CompareTabClass:Draw(viewPort, inputEvents)
 		if self.compareViewMode == "ITEMS" then
 			self.controls.itemsExpandedCheck.x = contentVP.x + 10 + self.controls.itemsExpandedCheck.labelWidth
 			self.controls.itemsExpandedCheck.y = contentVP.y + 8
+			local itemsOnlyDiffCheck = self.controls.itemsShowOnlyDifferencesCheck
+			itemsOnlyDiffCheck.state = self.itemsShowOnlyDifferences and true or false
+			itemsOnlyDiffCheck.x = self.controls.itemsExpandedCheck.x + 20 + 30 + itemsOnlyDiffCheck.labelWidth
+			itemsOnlyDiffCheck.y = contentVP.y + 9
 
 			local colWidth = self.itemsColWidth or m_floor(contentVP.width / 2)
 			local itemSetLabelW = DrawStringWidth(16, "VAR", "^7Item set:") + 4
@@ -1943,6 +1966,7 @@ function CompareTabClass:Draw(viewPort, inputEvents)
 		self:DrawControlList(viewPort, {
 			self.controls.copyConfigBtn,
 			self.controls.configToggleBtn,
+			self.controls.configShowOnlyDifferencesCheck,
 			self.controls.configSearchEdit,
 			self.controls.configPrimarySetLabel,
 			self.controls.configPrimarySetSelect,
@@ -2167,6 +2191,10 @@ function CompareTabClass:LayoutConfigView(contentVP, compareEntry)
 	self.controls.copyConfigBtn.y = row1Y
 	self.controls.configToggleBtn.x = actionX
 	self.controls.configToggleBtn.y = row2Y
+	local configOnlyDiffCheck = self.controls.configShowOnlyDifferencesCheck
+	configOnlyDiffCheck.state = self.configShowOnlyDifferences and true or false
+	configOnlyDiffCheck.x = actionX + self.controls.configToggleBtn.width + 16 + configOnlyDiffCheck.labelWidth
+	configOnlyDiffCheck.y = row2Y + 1
 
 	self.controls.configSearchEdit.x = configHeaderLeftX
 	self.controls.configSearchEdit.width = inputEndX - configHeaderLeftX
@@ -2224,7 +2252,7 @@ function CompareTabClass:LayoutConfigView(contentVP, compareEntry)
 				local isDiff = tostring(pVal) ~= tostring(cVal)
 				if isDiff then
 					t_insert(diffs, ctrlInfo)
-				elseif ctrlInfo.alwaysShow or (self.configToggle and ctrlInfo.showWithToggle) then
+				elseif not self.configShowOnlyDifferences and (ctrlInfo.alwaysShow or (self.configToggle and ctrlInfo.showWithToggle)) then
 					t_insert(commons, ctrlInfo)
 				end
 			end
@@ -3982,17 +4010,31 @@ function CompareTabClass:DrawItems(vp, compareEntry, inputEvents)
 		end
 	end
 
+	-- "Show only differences": skip slots holding the same item (or nothing) in both builds
+	local onlyDifferences = self.itemsShowOnlyDifferences
+	local function sameItem(pItem, cItem)
+		return pItem == cItem or (pItem and cItem and pItem.raw == cItem.raw)
+	end
+	local shownSlots = 0
 	for _, slotName in ipairs(baseSlots) do
 		-- Get items from both builds
 		local pItem, cItem = getSlotItems(slotName)
 
 		local slotMissing = slotName == "Ring 3" and not primaryHasRing3
-		drawSlotEntry(slotName, pItem, cItem, slotName, slotName, maxBaseLabelW, nil, nil, slotMissing)
+		if not (onlyDifferences and sameItem(pItem, cItem)) then
+			drawSlotEntry(slotName, pItem, cItem, slotName, slotName, maxBaseLabelW, nil, nil, slotMissing)
+			shownSlots = shownSlots + 1
+		end
 		for _, jEntry in ipairs(itemJewelSlots) do
-			if jEntry.parentSlotName == slotName then
+			if jEntry.parentSlotName == slotName and not (onlyDifferences and sameItem(jEntry.pItem, jEntry.cItem)) then
 				drawSlotEntry(jEntry.label, jEntry.pItem, jEntry.cItem, jEntry.slotName, jEntry.slotName, maxBaseLabelW, nil, nil, jEntry.slotMissing)
+				shownSlots = shownSlots + 1
 			end
 		end
+	end
+	if shownSlots == 0 and onlyDifferences then
+		DrawString(scrollOffsetX + 10, drawY, "LEFT", 16, "VAR", "^8No differences in equipped items")
+		drawY = drawY + 20
 	end
 
 	-- === TREE SET DROPDOWNS ===
@@ -4025,13 +4067,19 @@ function CompareTabClass:DrawItems(vp, compareEntry, inputEvents)
 	drawY = drawY + 24
 
 	-- === JEWELS SECTION ===
-	if #jewelSlots > 0 then
+	local shownJewelSlots = { }
+	for _, jEntry in ipairs(jewelSlots) do
+		if not (onlyDifferences and sameItem(jEntry.pItem, jEntry.cItem)) then
+			t_insert(shownJewelSlots, jEntry)
+		end
+	end
+	if #shownJewelSlots > 0 then
 		-- Section header
 		SetDrawColor(1, 1, 1)
 		DrawString(scrollOffsetX + 10, drawY, "LEFT", 16, "VAR", "^7-- Jewels --")
 		drawY = drawY + 20
 
-		for _, jEntry in ipairs(jewelSlots) do
+		for _, jEntry in ipairs(shownJewelSlots) do
 			-- Tree allocation warning text
 			local pWarn = (jEntry.pItem and not jEntry.pNodeAllocated) and colorCodes.WARNING .. "  (tree missing allocated node)" or ""
 			local cWarn = (jEntry.cItem and not jEntry.cNodeAllocated) and colorCodes.WARNING .. "  (tree missing allocated node)" or ""
@@ -4372,6 +4420,33 @@ function CompareTabClass:DrawSkills(vp, compareEntry)
 		DrawString(x, y, "LEFT", 18, "VAR", "^7" .. getGroupLabel(group, idx))
 	end
 
+	-- "Show only differences": drop skill groups with the same gems (levels, quality, enabled) in both builds
+	if self.skillsShowOnlyDifferences then
+		local kept = { }
+		for _, pair in ipairs(renderPairs) do
+			local pGroup = pair.pIdx and pGroups[pair.pIdx]
+			local cGroup = pair.cIdx and cGroups[pair.cIdx]
+			local same = pGroup and cGroup and (pGroup.enabled ~= false) == (cGroup.enabled ~= false)
+			if same then
+				local pDisplay, cDisplay = buildAlignedGemLists(pGroup, cGroup, pSets[pair.pIdx], cSets[pair.cIdx])
+				same = #pDisplay == #cDisplay
+				for i, entry in ipairs(pDisplay) do
+					local other = cDisplay[i]
+					if not same or entry.status ~= "common" or not entry.gem or not other.gem
+							or getGemLevelQualityString(entry.gem) ~= getGemLevelQualityString(other.gem)
+							or (entry.gem.enabled ~= false) ~= (other.gem.enabled ~= false) then
+						same = false
+						break
+					end
+				end
+			end
+			if not same then
+				t_insert(kept, pair)
+			end
+		end
+		renderPairs = kept
+	end
+
 	local displayListsByPair = {}
 	local maxPrimaryW = 0
 	for idx, pair in ipairs(renderPairs) do
@@ -4420,6 +4495,15 @@ function CompareTabClass:DrawSkills(vp, compareEntry)
 	DrawString(vp.x + scrollOffsetX + colWidth + 10, vp.y + 4, "LEFT", 18, "VAR", colorCodes.WARNING .. (compareEntry.label or "Compare Build"))
 	SetDrawColor(0.5, 0.5, 0.5)
 	DrawImage(nil, vp.x + 4, vp.y + headerReserve, vp.width - 8, 2)
+	-- "Show only differences" checkbox at the right end of the header row
+	local skillsOnlyDiffCheck = self.controls.skillsShowOnlyDifferencesCheck
+	skillsOnlyDiffCheck.state = self.skillsShowOnlyDifferences and true or false
+	skillsOnlyDiffCheck.x = vp.x + vp.width - 30
+	skillsOnlyDiffCheck.y = vp.y + 3
+	if #renderPairs == 0 and self.skillsShowOnlyDifferences then
+		SetDrawColor(1, 1, 1)
+		DrawString(vp.x + 10, vp.y + headerReserve + 8, "LEFT", 16, "VAR", "^8No differences in skills")
+	end
 
 	SetViewport(vp.x, vp.y + headerReserve, vp.width, scrollViewH)
 	local drawY = 4 - self.scrollY

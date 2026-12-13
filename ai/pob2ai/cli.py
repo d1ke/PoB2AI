@@ -181,6 +181,14 @@ def cmd_compare_clear(args: argparse.Namespace) -> Any:
         gui.close()
 
 
+def cmd_compare_show(args: argparse.Namespace) -> Any:
+    gui = PobEngine.connect_gui()
+    try:
+        return gui.compare_show(view=args.view, index=args.index, label=args.label)
+    finally:
+        gui.close()
+
+
 def _ex_per_div(args: argparse.Namespace) -> float | None:
     """Exalted per divine for price labels (poe.ninja); None if the market is unreachable."""
     try:
@@ -432,6 +440,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("compare-clear", help="remove all agent ('AI: ...') comparison builds")
     p.set_defaults(func=cmd_compare_clear)
+
+    p = sub.add_parser("compare-show", help="switch the PoB window to the Compare tab (view and/or entry)")
+    p.add_argument("--view", choices=["summary", "tree", "skills", "items", "calcs", "config"])
+    p.add_argument("--index", type=int, help="comparison entry to select (1-based)")
+    p.add_argument("--label", help="comparison entry to select, by exact label")
+    p.set_defaults(func=cmd_compare_show)
 
     p = sub.add_parser("propose", help="show a modified copy of the open build in PoB's Compare tab")
     p.add_argument("--comment", help="short description in English (PoB fonts are ASCII-only); the label becomes "

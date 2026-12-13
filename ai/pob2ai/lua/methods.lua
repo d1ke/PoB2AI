@@ -1087,6 +1087,41 @@ function methods.compare_remove(params)
 	return methods.compare_list()
 end
 
+-- Show the Compare tab in the window. params: view (summary, tree, skills, items, calcs, config), index or label
+-- (comparison entry to select). Changes only what the window shows, not the build.
+function methods.compare_show(params)
+	local tab = getCompareTab()
+	local index = tonumber(params.index)
+	if not index and params.label then
+		for i, entry in ipairs(tab.compareEntries) do
+			if entry.label == params.label then
+				index = i
+			end
+		end
+		if not index then
+			error("no comparison entry '" .. tostring(params.label) .. "'")
+		end
+	end
+	if index then
+		if not tab.compareEntries[index] then
+			error("no comparison entry " .. tostring(index))
+		end
+		tab.activeCompareIndex = index
+		tab:UpdateBuildSelector()
+	end
+	build.viewMode = "COMPARE"
+	if params.view then
+		local view = tostring(params.view):lower()
+		local button = tab.controls["subTab" .. view:sub(1, 1):upper() .. view:sub(2)]
+		if not button then
+			error("unknown Compare view '" .. tostring(params.view) .. "' (summary, tree, skills, items, calcs, config)")
+		end
+		button.onClick()
+	end
+	local entry = tab.compareEntries[tab.activeCompareIndex]
+	return { view = tab.compareViewMode:lower(), index = tab.activeCompareIndex, label = entry and entry.label }
+end
+
 -- Remove all agent comparison entries (user entries stay)
 function methods.compare_clear()
 	local tab = getCompareTab()
@@ -1108,7 +1143,7 @@ end
 local guiAllowed = {
 	info = true, summary = true, stats = true, export_build = true, what_if = true,
 	search_uniques = true, find_nodes = true, get_config = true, rank_supports = true, affix_values = true,
-	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true,
+	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true, compare_show = true,
 	open_build = true, screenshot = true, text_width = true,
 }
 local noBuildNeeded = { info = true, shutdown = true, open_build = true, screenshot = true, text_width = true, mod_support = true }

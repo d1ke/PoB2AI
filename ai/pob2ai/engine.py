@@ -526,6 +526,18 @@ class PobEngine:
         """Remove all agent-added comparisons."""
         return self.call("compare_clear") or []
 
+    def compare_show(self, view: str | None = None, index: int | None = None, label: str | None = None) -> dict:
+        """Switch the window to the Compare tab: view (summary, tree, skills, items, calcs, config) and/or the
+        comparison entry to select (index or exact label). Only changes what the window shows (GUI only)."""
+        params: dict[str, Any] = {}
+        if view is not None:
+            params["view"] = view
+        if index is not None:
+            params["index"] = index
+        if label is not None:
+            params["label"] = label
+        return self.call("compare_show", **params)
+
     # -- applying changes ---------------------------------------------------
 
     def apply_change(self, change: dict) -> None:

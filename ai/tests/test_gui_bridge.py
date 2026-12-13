@@ -136,6 +136,18 @@ class GuiBridgeTest(HarnessTestCase):
         remaining = self.gui.compare_clear()
         self.assertEqual([e["label"] for e in remaining], ["My own comparison"])
 
+    def test_compare_show_switches_the_view(self):
+        added = self.gui.compare_add(self.gui.export_xml(), "view test")
+        for view in ["items", "skills", "config", "calcs", "tree", "summary"]:
+            with self.subTest(view=view):
+                shown = self.gui.compare_show(view=view, index=added["index"])
+                self.assertEqual((shown["view"], shown["index"], shown["label"]), (view, added["index"], added["label"]))
+        self.assertEqual(self.gui.compare_show(label="My own comparison")["label"], "My own comparison")
+        with self.assertRaises(PobEngineError):
+            self.gui.compare_show(view="nowhere")
+        with self.assertRaises(PobEngineError):
+            self.gui.compare_show(label="no such comparison")
+
     def test_cli_propose_batch(self):
         import os
         import sys
