@@ -82,6 +82,17 @@ function launch:OnInit()
 		end
 	end
 
+	-- PoB2AI: optional local bridge for AI agents; does nothing if the file is absent or in headless runs
+	local aiBridgeLoader = loadfile("../ai/pob2ai/lua/gui_bridge.lua")
+	if aiBridgeLoader then
+		local ok, bridge = pcall(aiBridgeLoader)
+		if ok then
+			self.aiBridge = bridge
+		else
+			ConPrintf("PoB2AI bridge failed to start: %s", tostring(bridge))
+		end
+	end
+
 	if not self.devMode and not firstRunFile then
 		-- Run a background update check if developer mode is off
 		self:CheckForUpdate(true)
@@ -114,6 +125,13 @@ function launch:OnFrame()
 			if errMsg then
 				self:ShowErrMsg("In 'OnFrame': %s", errMsg)
 			end
+		end
+	end
+	if self.aiBridge then
+		local errMsg = PCall(self.aiBridge.OnFrame, self.aiBridge)
+		if errMsg then
+			ConPrintf("PoB2AI bridge stopped: %s", errMsg)
+			self.aiBridge = nil
 		end
 	end
 	self.devModeAlt = self.devMode and IsKeyDown("ALT")

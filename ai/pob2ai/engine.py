@@ -15,6 +15,7 @@ import collections
 import itertools
 import json
 import queue
+import socket
 import subprocess
 import threading
 from pathlib import Path
@@ -37,13 +38,15 @@ class PobEngineDied(RuntimeError):
 
 
 class PobEngine:
+    """Client for a PoB engine: a headless process (default) or a running PoB window (connect_gui)."""
+
     def __init__(
         self,
         luajit: str | Path | None = None,
         startup_timeout: float = 120.0,
         call_timeout: float = 300.0,
     ):
-        self._luajit = Path(luajit) if luajit else paths.find_luajit()
+        self._luajit = Path(luajit) if luajit else None
         self._startup_timeout = startup_timeout
         self._call_timeout = call_timeout
         self._ids = itertools.count(1)
@@ -51,22 +54,27 @@ class PobEngine:
         self._responses: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self._stderr_tail: collections.deque[str] = collections.deque(maxlen=200)
         self._proc: subprocess.Popen[bytes] | None = None
+        self._sock: socket.socket | None = None
+        self._eof = False
+        self.mode = "headless"
         self.info: dict[str, Any] = {}
 
     # -- lifecycle ---------------------------------------------------------
 
     def start(self) -> "PobEngine":
-        if self._proc is not None:
+        """Start a headless PoB process (no-op if already started or connected)."""
+        if self._proc is not None or self._sock is not None:
             return self
+        luajit = self._luajit or paths.find_luajit()
         self._proc = subprocess.Popen(
-            [str(self._luajit), str(paths.SERVER_LUA)],
+            [str(luajit), str(paths.SERVER_LUA)],
             cwd=paths.src_dir(),
             env=paths.engine_env(),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
-        threading.Thread(target=self._read_stdout, daemon=True).start()
+        threading.Thread(target=self._read_responses, args=(self._proc.stdout,), daemon=True).start()
         threading.Thread(target=self._read_stderr, daemon=True).start()
         ready = self._wait_response(0, self._startup_timeout)
         if "error" in ready:
@@ -75,8 +83,44 @@ class PobEngine:
         self.info = ready["result"]["info"]
         return self
 
+    @classmethod
+    def connect_gui(cls, info_file: str | Path | None = None, timeout: float = 10.0) -> "PobEngine":
+        """Connect to a running Path of Building window through the PoB2AI bridge.
+
+        In the GUI the open build belongs to the user: only read methods, what_if and the
+        compare_* methods are allowed. Do edits in a headless engine and show them with compare_add.
+        """
+        info_path = Path(info_file) if info_file else paths.gui_bridge_info_file()
+        try:
+            bridge = json.loads(info_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise PobEngineDied(f"{info_path} not found: is Path of Building (PoB2AI fork) running?") from None
+        try:
+            sock = socket.create_connection((bridge["host"], bridge["port"]), timeout=timeout)
+        except OSError as exc:
+            raise PobEngineDied(f"cannot connect to PoB at {bridge['host']}:{bridge['port']} ({exc}); is it running?") from exc
+        sock.settimeout(None)
+        engine = cls(call_timeout=timeout * 30)
+        engine.mode = "gui"
+        engine._sock = sock
+        threading.Thread(target=engine._read_responses, args=(sock.makefile("rb"),), daemon=True).start()
+        try:
+            hello = engine._request("hello", {"token": bridge["token"]}, timeout)
+        except Exception:
+            engine.close()
+            raise
+        engine.info = hello["info"]
+        return engine
+
     def close(self) -> None:
         proc, self._proc = self._proc, None
+        sock, self._sock = self._sock, None
+        if sock is not None:
+            try:
+                sock.sendall((json.dumps({"id": next(self._ids), "method": "shutdown"}) + "\n").encode("utf-8"))
+            except OSError:
+                pass
+            sock.close()
         if proc is None:
             return
         if proc.poll() is None:
@@ -103,6 +147,8 @@ class PobEngine:
 
     @property
     def running(self) -> bool:
+        if self._sock is not None:
+            return not self._eof
         return self._proc is not None and self._proc.poll() is None
 
     def stderr_tail(self, lines: int = 30) -> str:
@@ -110,19 +156,23 @@ class PobEngine:
 
     # -- protocol ----------------------------------------------------------
 
-    def _read_stdout(self) -> None:
-        proc = self._proc
-        assert proc is not None and proc.stdout is not None
-        for raw in proc.stdout:
-            line = raw.decode("utf-8", errors="replace").strip()
-            if not line.startswith("{"):
-                self._stderr_tail.append(f"[stdout] {line}")
-                continue
-            try:
-                self._responses.put(json.loads(line))
-            except json.JSONDecodeError:
-                self._stderr_tail.append(f"[stdout] {line}")
-        self._responses.put(None)  # EOF marker
+    def _read_responses(self, stream: Any) -> None:
+        try:
+            for raw in stream:
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line.startswith("{"):
+                    if line:
+                        self._stderr_tail.append(f"[stdout] {line}")
+                    continue
+                try:
+                    self._responses.put(json.loads(line))
+                except json.JSONDecodeError:
+                    self._stderr_tail.append(f"[stdout] {line}")
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._eof = True
+            self._responses.put(None)  # EOF marker
 
     def _read_stderr(self) -> None:
         proc = self._proc
@@ -137,33 +187,42 @@ class PobEngine:
             except queue.Empty:
                 raise PobEngineDied(f"no response from PoB engine within {timeout}s\n{self.stderr_tail()}")
             if msg is None:
-                raise PobEngineDied(f"PoB engine exited\n{self.stderr_tail()}")
+                raise PobEngineDied(f"PoB engine connection closed\n{self.stderr_tail()}")
             if msg.get("id") == req_id:
                 return msg
             if msg.get("id") is None and "error" in msg:
                 raise PobEngineError(msg["error"].get("message", "protocol error"))
 
-    def call(self, method: str, timeout: float | None = None, **params: Any) -> Any:
-        """Send one request and return its result (raises PobEngineError on engine errors)."""
-        with self._lock:
-            if self._proc is None:
-                self.start()
-            elif not self.running:
-                # The loaded build is gone with the process; make the caller start over explicitly
-                raise PobEngineDied(f"PoB engine is not running\n{self.stderr_tail()}")
+    def _write(self, data: bytes) -> None:
+        if self._sock is not None:
+            self._sock.sendall(data)
+        else:
             assert self._proc is not None and self._proc.stdin is not None
-            req_id = next(self._ids)
-            msg = {"id": req_id, "method": method, "params": params}
-            try:
-                self._proc.stdin.write((json.dumps(msg) + "\n").encode("utf-8"))
-                self._proc.stdin.flush()
-            except OSError as exc:
-                raise PobEngineDied(f"cannot write to PoB engine: {exc}\n{self.stderr_tail()}") from exc
-            resp = self._wait_response(req_id, timeout or self._call_timeout)
+            self._proc.stdin.write(data)
+            self._proc.stdin.flush()
+
+    def _request(self, method: str, params: dict[str, Any], timeout: float | None) -> Any:
+        req_id = next(self._ids)
+        msg = {"id": req_id, "method": method, "params": params}
+        try:
+            self._write((json.dumps(msg) + "\n").encode("utf-8"))
+        except OSError as exc:
+            raise PobEngineDied(f"cannot write to PoB engine: {exc}\n{self.stderr_tail()}") from exc
+        resp = self._wait_response(req_id, timeout or self._call_timeout)
         if "error" in resp:
             err = resp["error"]
             raise PobEngineError(err.get("message", "unknown error"), err.get("traceback"))
         return resp.get("result")
+
+    def call(self, method: str, timeout: float | None = None, **params: Any) -> Any:
+        """Send one request and return its result (raises PobEngineError on engine errors)."""
+        with self._lock:
+            if self._proc is None and self._sock is None:
+                self.start()
+            elif not self.running:
+                # The loaded build (or the GUI connection) is gone; make the caller start over explicitly
+                raise PobEngineDied(f"PoB engine is not running\n{self.stderr_tail()}")
+            return self._request(method, params, timeout)
 
     # -- build lifecycle ---------------------------------------------------
 
@@ -286,6 +345,66 @@ class PobEngine:
 
     def deallocate_nodes(self, nodes: list[int | str]) -> list[dict]:
         return self.call("deallocate_nodes", nodes=nodes)
+
+
+    # -- Compare tab (how suggestions are shown in the GUI) ----------------
+
+    def compare_add(self, xml: str, label: str, show: bool = False, fields: Iterable[str] | str | None = None) -> dict:
+        """Add a build to the Compare tab as "AI: <label>". Returns index, base/stats/delta vs the open build."""
+        return self.call("compare_add", xml=xml, label=label, show=show, **_fields_param(fields))
+
+    def compare_list(self) -> list[dict]:
+        return self.call("compare_list") or []
+
+    def compare_remove(self, index: int | None = None, label: str | None = None) -> list[dict]:
+        """Remove one agent-added comparison (user comparisons are protected)."""
+        params: dict[str, Any] = {}
+        if index is not None:
+            params["index"] = index
+        if label is not None:
+            params["label"] = label
+        return self.call("compare_remove", **params) or []
+
+    def compare_clear(self) -> list[dict]:
+        """Remove all agent-added comparisons."""
+        return self.call("compare_clear") or []
+
+    # -- applying changes ---------------------------------------------------
+
+    def apply_change(self, change: dict) -> None:
+        """Apply one change, in the same shape as a what_if variant, to the build (headless only)."""
+        if "item" in change:
+            item = change["item"]
+            self.equip_item(item["raw"], slot=item.get("slot"), normalise=item.get("normalise", False))
+        if change.get("add_nodes"):
+            self.allocate_nodes(change["add_nodes"])
+        if change.get("remove_nodes"):
+            self.deallocate_nodes(change["remove_nodes"])
+        if change.get("skill"):
+            self.add_skill(change["skill"])
+
+
+def propose_to_gui(
+    gui: "PobEngine",
+    label: str,
+    changes: list[dict],
+    headless: "PobEngine | None" = None,
+    show: bool = True,
+    fields: Iterable[str] | str | None = None,
+) -> dict:
+    """Copy the build open in the GUI, apply changes in a headless engine and add the result
+    to the GUI's Compare tab. The user's open build is never modified."""
+    own = headless is None
+    engine = headless or PobEngine().start()
+    try:
+        engine.load_build(xml=gui.export_xml())
+        for change in changes:
+            engine.apply_change(change)
+        variant_xml = engine.export_xml()
+    finally:
+        if own:
+            engine.close()
+    return gui.compare_add(variant_xml, label, show=show, fields=fields)
 
 
 def _fields_param(fields: Iterable[str] | str | None) -> dict[str, Any]:

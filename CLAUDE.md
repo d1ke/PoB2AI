@@ -36,18 +36,35 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
 Решение: основа — Python-библиотека + CLI (без сторонних зависимостей); MCP при необходимости —
 тонкая обёртка поверх неё. Всё своё — в `ai/`, `src/` не трогаем.
 
-- `ai/pob2ai/lua/server.lua` — **движок**: долгоживущий headless PoB, JSON-строки по stdin/stdout
-  (`{"id","method","params"}` → `{"id","result"}` / `{"id","error"}`). Весь вывод PoB перенаправлен в stderr.
-  Методы: `info`, `new_build`, `load_build`, `export_build`, `summary`, `stats`, `set_level`, `add_skill`,
-  `set_main_skill`, `equip_item`, `allocate_nodes`, `deallocate_nodes`, `what_if`, `search_uniques`, `find_nodes`.
+- `ai/pob2ai/lua/methods.lua` — **методы движка** (общие для headless и GUI): `info`, `new_build`,
+  `load_build`, `export_build`, `summary`, `stats`, `set_level`, `add_skill`, `set_main_skill`, `equip_item`,
+  `allocate_nodes`, `deallocate_nodes`, `what_if`, `search_uniques`, `find_nodes`,
+  `compare_add`/`compare_list`/`compare_remove`/`compare_clear`.
   `what_if` — пакет вариантов (предмет в слот / ноды с путём / снятие нод) через `calcs.getMiscCalculator`,
   билд не меняется; ошибка одного варианта не ломает остальные.
+- `ai/pob2ai/lua/server.lua` — транспорт headless: долгоживущий PoB, JSON-строки по stdin/stdout
+  (`{"id","method","params"}` → `{"id","result"}` / `{"id","error"}`). Весь вывод PoB перенаправлен в stderr.
+- `ai/pob2ai/lua/gui_bridge.lua` — **мост в окно PoB**: TCP `127.0.0.1:49100-49109`, тот же протокол, первый
+  запрос — `hello` с токеном из `ai/.gui_bridge.json`; лог — `ai/.gui_bridge.log` (соединения, запросы с
+  длительностью, ошибки, пульс кадров). Запросы обрабатываются в главном потоке между кадрами (бюджет 50 мс/кадр).
+  В headless-прогонах мост не стартует (SimpleGraphic-функции там Lua-заглушки, а не C); `POB2AI_BRIDGE=0` — выключить.
+  **Единственная правка `src/`** — хук в `src/Launch.lua` (`launch:OnInit` грузит мост, `launch:OnFrame` вызывает
+  `aiBridge:OnFrame()`), помечен комментарием `PoB2AI`; при rebase на upstream сохранять его.
+- **Правила GUI-режима**: открытый билд принадлежит пользователю — в GUI разрешены только чтение, `what_if`
+  и `compare_*`; правки делаются в headless-движке, результат показывается во вкладке Compare
+  (`propose_to_gui` / `python -m pob2ai propose`) с меткой `AI: …`. Агент может удалять только свои `AI:`-сравнения.
+  Тяжёлые переборы — только в headless (в GUI они морозят окно).
 - `ai/pob2ai/engine.py` — `PobEngine` (клиент процесса), `buildcode.py` — build code ↔ XML (base64url + zlib,
   в Python, т.к. в headless `Inflate`/`Deflate` — заглушки), `luajit_setup.py` — `python -m pob2ai setup`,
   `cli.py` — `python -m pob2ai <cmd>` (JSON на выходе), `paths.py` — поиск репо/LuaJIT
   (env `POB2AI_REPO`, `POB2AI_LUAJIT`).
 - Тесты: `cd ai && python -m unittest discover -s tests -v` (юнит + интеграционные на реальном движке,
-  ~12 с). Меняешь протокол или методы движка — добавь тест в `ai/tests/test_engine.py`.
+  ~30 с). Меняешь протокол или методы движка — добавь тест в `ai/tests/test_engine.py`; мост тестируется через
+  `ai/tests/bridge_harness.lua` (мост внутри headless PoB в режиме "gui") — `ai/tests/test_gui_bridge.py`.
+  Фикстура реального билда: `ai/tests/fixtures/druid_lvl26_2026-12-13.xml` (Druid 26, хеш персонажа удалён).
+  Личные билды пользователя — в `ai/local/` (git-ignored); в dev-режиме GUI PoB берёт билды из `src/Builds/`.
+- GUI из репозитория: `runtime\Path{space}of{space}Building-PoE2.exe` (имя файла в репо буквально с `{space}`),
+  рабочая папка — корень репо. Проверка связи: `python -m pob2ai gui-info`.
 - Нюансы протокола: пустые Lua-таблицы-словари помечай `object()` в `server.lua`, иначе dkjson отдаст `[]`;
   `inf`/`nan` в статах заменяются (`num()`), т.к. JSON их не поддерживает.
 - Скорость: старт ~2 с, `what_if` на простом билде ~4 мс на вариант.

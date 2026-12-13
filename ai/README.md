@@ -49,6 +49,27 @@ python -m pob2ai decode CODE > build.xml
 python -m pob2ai encode build.xml
 ```
 
+## Suggestions in the PoB window
+
+The fork's `src/Launch.lua` loads `pob2ai/lua/gui_bridge.lua` into a running Path of Building window:
+a local TCP bridge (127.0.0.1, token in `ai/.gui_bridge.json`, log in `ai/.gui_bridge.log`).
+The open build belongs to the user, so through the bridge an agent can only read it, run `what_if`
+and add comparison builds. Changes are made in a headless engine and shown in the Compare tab:
+
+```python
+from pob2ai import PobEngine, propose_to_gui
+
+gui = PobEngine.connect_gui()
+propose_to_gui(gui, "Original Sin instead of Ring 1", [{"item": {"raw": ring_text, "slot": "Ring 1"}}])
+gui.close()
+```
+
+```powershell
+python -m pob2ai gui-info
+python -m pob2ai propose --label "better ring" --item ring.txt --slot "Ring 1"
+python -m pob2ai compare-clear      # removes only "AI: ..." comparisons
+```
+
 ## Tests
 
 ```powershell

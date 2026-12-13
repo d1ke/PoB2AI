@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
+local/
+.gui_bridge.json
+.gui_bridge.log

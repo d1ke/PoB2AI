@@ -119,6 +119,59 @@ def cmd_nodes(args: argparse.Namespace) -> Any:
         pob.close()
 
 
+def _changes_from_args(args: argparse.Namespace) -> list[dict]:
+    changes: list[dict] = []
+    if getattr(args, "changes", None):
+        changes.extend(json.loads(_read_text(args.changes)))
+    for item_file in args.item or []:
+        item: dict[str, Any] = {"raw": _read_text(item_file)}
+        if args.slot:
+            item["slot"] = args.slot
+        changes.append({"item": item})
+    if args.add_node:
+        changes.append({"add_nodes": args.add_node})
+    if args.remove_node:
+        changes.append({"remove_nodes": args.remove_node})
+    return changes
+
+
+def cmd_gui_info(args: argparse.Namespace) -> Any:
+    gui = PobEngine.connect_gui()
+    try:
+        return {"info": gui.info, "compare": gui.compare_list() if gui.info.get("buildOpen") else None}
+    finally:
+        gui.close()
+
+
+def cmd_compare_list(args: argparse.Namespace) -> Any:
+    gui = PobEngine.connect_gui()
+    try:
+        return gui.compare_list()
+    finally:
+        gui.close()
+
+
+def cmd_compare_clear(args: argparse.Namespace) -> Any:
+    gui = PobEngine.connect_gui()
+    try:
+        return gui.compare_clear()
+    finally:
+        gui.close()
+
+
+def cmd_propose(args: argparse.Namespace) -> Any:
+    from .engine import propose_to_gui
+
+    changes = _changes_from_args(args)
+    if not changes:
+        raise SystemExit("propose: give --changes, --item, --add-node or --remove-node")
+    gui = PobEngine.connect_gui()
+    try:
+        return propose_to_gui(gui, args.label, changes, show=not args.no_show, fields=_fields(args))
+    finally:
+        gui.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pob2ai", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -185,6 +238,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reachable", action="store_true", help="only allocated or reachable nodes")
     p.add_argument("--limit", type=int, default=50)
     p.set_defaults(func=cmd_nodes)
+
+    # Running PoB window (via the PoB2AI bridge)
+    p = sub.add_parser("gui-info", help="check the connection to a running PoB window")
+    p.set_defaults(func=cmd_gui_info)
+
+    p = sub.add_parser("compare-list", help="comparison builds in the PoB window's Compare tab")
+    p.set_defaults(func=cmd_compare_list)
+
+    p = sub.add_parser("compare-clear", help="remove all agent ('AI: ...') comparison builds")
+    p.set_defaults(func=cmd_compare_clear)
+
+    p = sub.add_parser("propose", help="show a modified copy of the open build in PoB's Compare tab")
+    p.add_argument("--label", required=True, help="short description, shown as 'AI: <label>'")
+    p.add_argument("--changes", help="JSON file with a list of changes (what_if variant format)")
+    p.add_argument("--item", action="append", help="file with item text to equip (repeatable)")
+    p.add_argument("--slot", help="slot for --item (default: item's primary slot)")
+    p.add_argument("--add-node", action="append", help="passive node id or name to allocate (repeatable)")
+    p.add_argument("--remove-node", action="append", help="passive node id or name to remove (repeatable)")
+    p.add_argument("--no-show", action="store_true", help="don't switch the window to the Compare view")
+    with_fields(p)
+    p.set_defaults(func=cmd_propose)
 
     return parser
 

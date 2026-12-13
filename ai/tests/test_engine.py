@@ -155,6 +155,57 @@ class EngineTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_LUAJIT, "no PoB-compatible LuaJIT; run `python -m pob2ai setup`")
+class RealBuildTest(unittest.TestCase):
+    """A real level 26 Druid imported from the game (tests/fixtures, character hash removed)."""
+
+    FIXTURE = Path(__file__).resolve().parent / "fixtures" / "druid_lvl26_2026-12-13.xml"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pob = PobEngine().start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.pob.close()
+
+    def setUp(self):
+        self.summary = self.pob.load_build(path=self.FIXTURE)
+
+    def test_summary(self):
+        s = self.summary
+        self.assertEqual((s["class"], s["level"]), ("Druid", 26))
+        main = next(g for g in s["socketGroups"] if g["main"])
+        self.assertEqual(main["gems"][0]["name"], "Shred")
+        self.assertIn("Weapon 1", s["items"])
+        self.assertIn("Bestial Rage", s["tree"]["notables"])
+
+    def test_stats_and_what_if(self):
+        stats = self.pob.stats(["CombinedDPS", "Life"])
+        self.assertGreater(stats["CombinedDPS"], 0)
+        self.assertGreater(stats["Life"], 0)
+        result = self.pob.what_if([{"label": n, "remove_nodes": [n]} for n in self.summary["tree"]["notables"]])
+        for variant in result["variants"]:
+            self.assertNotIn("error", variant, variant["label"])
+            self.assertGreaterEqual(variant["info"]["pointsFreed"], 1)
+
+    def test_compare_in_headless(self):
+        # Compare entries work in headless engines too (used by tests and offline reports)
+        xml = self.pob.export_xml()
+        added = self.pob.compare_add(xml, "same build", fields=["CombinedDPS"])
+        self.assertEqual(added["label"], "AI: same build")
+        self.assertEqual(added["delta"], {})
+        self.assertEqual([e["label"] for e in self.pob.compare_list()], ["AI: same build"])
+        self.assertEqual(self.pob.compare_clear(), [])
+
+    def test_roundtrip(self):
+        before = self.pob.stats(["CombinedDPS", "Life", "Mana", "TotalEHP"])
+        self.pob.load_build(code=self.pob.export_code())
+        after = self.pob.stats(["CombinedDPS", "Life", "Mana", "TotalEHP"])
+        for field, value in before.items():
+            self.assertAlmostEqual(after[field], value, places=6, msg=field)
+
+
+@unittest.skipUnless(HAVE_LUAJIT, "no PoB-compatible LuaJIT; run `python -m pob2ai setup`")
 class CliTest(unittest.TestCase):
     def run_cli(self, *args):
         proc = subprocess.run(

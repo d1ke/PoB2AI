@@ -46,6 +46,12 @@ def local_luajit_dir() -> Path:
     return repo_root() / "luajit"
 
 
+def gui_bridge_info_file() -> Path:
+    """Port/token file written by the bridge inside a running PoB window (POB2AI_GUI_INFO overrides)."""
+    env = os.environ.get("POB2AI_GUI_INFO")
+    return Path(env) if env else repo_root() / "ai" / ".gui_bridge.json"
+
+
 def find_luajit() -> Path:
     """LuaJIT executable that runs PoB code.
 
