@@ -50,6 +50,9 @@ class FakeRunningEngine:
     def start(self):
         return self
 
+    def summary(self):
+        return {"class": "Druid", "level": 26}  # uncut support gems up to level 2 drop by level 26
+
     def close(self):
         pass
 
@@ -118,11 +121,23 @@ class HelpersTest(unittest.TestCase):
         box.loaded = {"source": "test"}
         with mock.patch("pob2ai.toolbox.advisor.rank_supports", return_value=fake):
             gems = lambda **kw: [r["gem"] for r in box.rank_supports(prices=False, **kw)["rows"]]
-            self.assertEqual(gems(), ["Cuttable II", "High Tier", "Lineage Gem"])
+            # Default: what drops at the build's level (first character in a league); lineage gems are bought
+            by_level = box.rank_supports(prices=False)
+            self.assertEqual(by_level["maxUncutTier"], 2)
+            self.assertIn("first character", by_level["note"])
+            self.assertEqual([r["gem"] for r in by_level["rows"]], ["Cuttable II", "Lineage Gem"])
+            self.assertEqual(gems(max_uncut_tier=None), ["Cuttable II", "Lineage Gem"])  # null = by level too
+            # Later characters in a league: any tier
+            self.assertEqual(gems(max_uncut_tier=5), ["Cuttable II", "High Tier", "Lineage Gem"])
+            self.assertEqual(gems(max_uncut_tier="5"), ["Cuttable II", "High Tier", "Lineage Gem"])
             self.assertEqual(gems(max_uncut_tier=2, include_lineage=False), ["Cuttable II"])
-            everything = box.rank_supports(prices=False, max_uncut_tier=None)["rows"]
-            self.assertEqual(len(everything), 4)
-            self.assertIn("availability", everything[3])  # not in the cutting window: flagged
+            everything = box.rank_supports(prices=False, max_uncut_tier="any")
+            self.assertIsNone(everything["maxUncutTier"])
+            self.assertEqual(len(everything["rows"]), 4)
+            self.assertIn("availability", everything["rows"][3])  # not in the cutting window: flagged
+            for bad in (0, 6, "high"):
+                with self.subTest(bad=bad), self.assertRaises(ToolboxError):
+                    box.rank_supports(prices=False, max_uncut_tier=bad)
 
     def test_no_build_and_bad_input(self):
         box = Toolbox(engine_factory=lambda: self.fail("the engine must not start"))
@@ -232,9 +247,14 @@ class ToolboxEngineTest(unittest.TestCase):
         before = (self.box.summary(), self.box.stats())
         out = self.box.rank_supports(top=50, prices=False)
         self.assertEqual(out["skill"], "Shred")
-        # by default only gems from the cutting window (tiers 1-5) and lineage gems
-        self.assertTrue(all(r.get("lineage") or 1 <= r["uncutTier"] <= 5 for r in out["rows"]))
+        # By default only tiers that drop at the character's level (Druid 26: up to 2) and lineage gems
+        self.assertEqual(out["maxUncutTier"], 2)
+        self.assertTrue(all(r.get("lineage") or 1 <= r["uncutTier"] <= 2 for r in out["rows"]))
+        self.assertTrue(any(not r.get("lineage") for r in out["rows"]))
+        later = self.box.rank_supports(top=500, prices=False, max_uncut_tier=5, include_lineage=False)
+        self.assertTrue(any(r["uncutTier"] > 2 for r in later["rows"]))
         plan = self.box.best_support_set(max_swaps=1, prices=False)
+        self.assertEqual(plan["maxUncutTier"], 2)
         self.assertLessEqual(len(plan["changes"]), 1)
         self.assertEqual((self.box.summary(), self.box.stats()), before)  # planned on a copy
 
@@ -382,6 +402,10 @@ class McpServerTest(unittest.TestCase):
         self.assertIn("comment", tools["gui_propose"].input_schema["properties"])
         self.assertTrue(tools["stats"].annotations.read_only_hint)
         self.assertTrue(tools["gui_open_build"].annotations.destructive_hint)
+        for name in ("rank_supports", "best_support_set"):
+            tier = tools[name].input_schema["properties"]["max_uncut_tier"]
+            self.assertEqual(tier["default"], "level")
+            self.assertIn("first character", tier["description"].lower())
 
     def test_results_and_errors(self):
         async def run(client):

@@ -49,10 +49,15 @@ and discard_unsaved=true only after the user explicitly agreed to lose unsaved c
 own language. price is given in divine (the label shows exalted): 0 = nothing to buy, omit if unknown.
 - DPS = CombinedDPS, EHP = TotalEHP. A zero delta does not prove a node or item useless (utility, conditions \
 not set in the config): read its text before advising to drop it.
-- Supports: uncutTier N = cut from an Uncut Support Gem of level N or higher (sold on the exchange). Supports \
-outside the game's cutting window (uncutTier missing, not lineage) must not be suggested as regular gems.
-- Imported builds often lack resistancePenalty, so PoB applies the endgame -60%: set_config it for campaign \
-characters.
+- Supports: uncutTier N = cut from an Uncut Support Gem of level N or higher. Those gems drop from area level \
+16/33/45/55 for N = 2/3/4/5, so a league's FIRST character only gets the tiers of its level: rank_supports and \
+best_support_set limit to that by default; ask whether this is the first character and pass max_uncut_tier=5 for \
+later ones. Supports outside the game's cutting window (uncutTier missing, not lineage) must not be suggested as \
+regular gems. Supports with side effects the metric misses (Ambrosia spends mana flask charges; swapping out Life \
+Leech loses the leech): offer a variant without them too.
+- Imported builds often lack resistancePenalty, so PoB applies the endgame -60%, and have no quest rewards \
+ticked (Spirit, life, resistances too low): set_config both for campaign characters (quest inputs by the \
+character's level, see get_config).
 - Prices: poe.ninja, current softcore league, cached 30 min; rare items are never priced. Exalted odds use \
 community weight estimates from poe2db.tw (CC BY-NC-SA 3.0): quote the attribution with them.
 """
@@ -293,28 +298,37 @@ def build_server(toolbox: Toolbox | None = None) -> MCPServer:
     def rank_supports(
         group: Annotated[int | None, Field(description="socket group index (default: the main skill)")] = None,
         metric: Metric = "CombinedDPS",
-        max_uncut_tier: Annotated[int | None, Field(description="only supports cut from Uncut Support Gems up to this "
-                                                                "tier (1-5, default 5); null = every gem PoB knows")] = 5,
+        max_uncut_tier: Annotated[int | Literal["level", "any"] | None, Field(
+            description="highest support tier (Uncut Support Gem level) to use. 'level' (default; also null): what "
+                        "drops at the build's character level (tier 2 from area level 16, 3 from 33, 4 from 45, 5 from "
+                        "55) - for the FIRST character in a league. Later characters in a league can use any tier: 5. "
+                        "1-5: that tier. 'any': every support PoB knows")] = "level",
         include_lineage: bool = True,
         top: Top = 15,
         prices: bool = True,
         league: League = None,
     ) -> dict:
         """Support gems for a skill group, one row per gem: the best swap for a current support and the gain of
-        adding it to a free socket (PoE2: one support per family)."""
+        adding it to a free socket (PoE2: one support per family). By default only tiers the character can get at its
+        level (first character in a league); pass max_uncut_tier=5 for later characters. The result says maxUncutTier."""
         return box.rank_supports(group, metric, max_uncut_tier, include_lineage, top, prices, league)
 
     @tool("Best support set", READ_NET)
     def best_support_set(
         group: Annotated[int | None, Field(description="socket group index (default: the main skill)")] = None,
         metric: Metric = "CombinedDPS",
-        max_uncut_tier: Annotated[int | None, Field(description="max Uncut Support Gem tier (1-5)")] = 5,
+        max_uncut_tier: Annotated[int | Literal["level", "any"] | None, Field(
+            description="highest support tier (Uncut Support Gem level) to use. 'level' (default; also null): what "
+                        "drops at the build's character level (tier 2 from area level 16, 3 from 33, 4 from 45, 5 from "
+                        "55) - for the FIRST character in a league. Later characters in a league can use any tier: 5. "
+                        "1-5: that tier. 'any': every support PoB knows")] = "level",
         max_swaps: Annotated[int | None, Field(description="stop after this many swaps")] = None,
         prices: bool = True,
         league: League = None,
     ) -> dict:
         """Greedy plan for all supports of a group: swap in the best support, recalculate, repeat. The working
-        build is left as it was; the result has `changes` ready for gui_propose or apply_changes."""
+        build is left as it was; the result has `changes` ready for gui_propose or apply_changes. Tier limit as in
+        rank_supports: by default what drops at the build's level (first character in a league), 5 for later ones."""
         return box.best_support_set(group, metric, max_uncut_tier, max_swaps, prices, league)
 
     @tool("Best affixes for a slot", READ)

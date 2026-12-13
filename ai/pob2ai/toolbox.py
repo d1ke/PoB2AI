@@ -158,6 +158,28 @@ def _nonzero(delta: dict[str, Any] | None) -> dict[str, Any]:
     return {k: v for k, v in (delta or {}).items() if v}
 
 
+# Support tier limits (see gamedata.max_uncut_tier_for_level): "level" = what drops at the build's character level,
+# right for the first character in a league; later characters in the league can use any tier (5)
+TIER_BY_LEVEL_NOTE = ("maxUncutTier: highest support tier used. By default the tier whose uncut support gems drop at "
+                      "the build's character level (tier 2 from area level 16, 3 from 33, 4 from 45, 5 from 55): right "
+                      "for the first character in a league. Later characters in a league can use any tier: max_uncut_tier=5.")
+
+
+def tier_arg(value: Any) -> int | str | None:
+    """max_uncut_tier as tools take it -> the advisor's form: None/"level" -> "level", "any" -> None (no limit), 1-5."""
+    if value is None or value == advisor.BY_LEVEL:
+        return advisor.BY_LEVEL
+    if value == "any":
+        return None
+    try:
+        tier = int(value)
+    except (TypeError, ValueError):
+        tier = 0
+    if not 1 <= tier <= 5:
+        raise ToolboxError(f"max_uncut_tier must be 'level', 'any' or 1-5, not {value!r}")
+    return tier
+
+
 # -- the toolbox -----------------------------------------------------------------
 
 
@@ -480,15 +502,20 @@ class Toolbox:
             {"id": r["id"], "name": r["name"], "type": r["type"], "points": r["points"], "perPoint": r["perPoint"],
              "delta": _nonzero(r["delta"]), "stats": r.get("statsText")} for r in rows[:top]]})
 
-    def rank_supports(self, group: int | None = None, metric: str = "CombinedDPS", max_uncut_tier: int | None = 5,
-                      include_lineage: bool = True, top: int = 15, prices: bool = True,
-                      league: str | None = None) -> dict[str, Any]:
+    def rank_supports(self, group: int | None = None, metric: str = "CombinedDPS",
+                      max_uncut_tier: int | str | None = "level", include_lineage: bool = True, top: int = 15,
+                      prices: bool = True, league: str | None = None) -> dict[str, Any]:
+        """max_uncut_tier: "level" (default, also None) = what drops at the build's level, 1-5, or "any" (no limit;
+        gems outside the cutting window are flagged). Lineage gems are kept (they are bought) unless include_lineage=False."""
+        limit = tier_arg(max_uncut_tier)
         with self._lock:
             engine = self._build()
             notes: list[str] = []
             market = self._market_or_none(prices, league, notes)
+            max_uncut_tier = advisor.resolve_max_uncut_tier(engine, limit)
+            # The advisor's limit also drops lineage gems; filter here instead
             result = advisor.rank_supports(engine, group=group, metric=metric, include_lineage=include_lineage,
-                                           market=market)
+                                           market=market, max_uncut_tier=None)
         rows = []
         for r in result["rows"]:
             cuttable = r.get("uncutTier") is not None and (max_uncut_tier is None or r["uncutTier"] <= max_uncut_tier)
@@ -506,24 +533,29 @@ class Toolbox:
                 out["price"] = compact_price(r["price"])
             rows.append(_drop_empty(out))
         out = {"skill": result["skill"], "group": result["group"], "metric": metric, "base": result["base"],
-               "current": result["current"], "rows": rows[:top],
-               "note": "uncutTier N: cut from an Uncut Support Gem of level >= N (bought on the exchange); "
-                       "lineage gems are bought as they are"}
+               "current": result["current"], "maxUncutTier": max_uncut_tier, "rows": rows[:top],
+               "note": "uncutTier N: cut from an Uncut Support Gem of level N or higher; lineage gems are bought as "
+                       "they are. " + TIER_BY_LEVEL_NOTE}
         if notes:
             out["warnings"] = notes
         return compact(out)
 
-    def best_support_set(self, group: int | None = None, metric: str = "CombinedDPS", max_uncut_tier: int | None = 5,
-                         max_swaps: int | None = None, prices: bool = True, league: str | None = None) -> dict[str, Any]:
+    def best_support_set(self, group: int | None = None, metric: str = "CombinedDPS",
+                         max_uncut_tier: int | str | None = "level", max_swaps: int | None = None, prices: bool = True,
+                         league: str | None = None) -> dict[str, Any]:
+        """max_uncut_tier as in rank_supports ("level" by default, 1-5, or "any")."""
+        limit = tier_arg(max_uncut_tier)
         with self._lock:
             engine = self._build()
             notes: list[str] = []
             market = self._market_or_none(prices, league, notes)
+            max_uncut_tier = advisor.resolve_max_uncut_tier(engine, limit)
             result = advisor.best_support_set(engine, group=group, metric=metric, max_swaps=max_swaps,
                                               max_uncut_tier=max_uncut_tier, market=market)
         if notes:
             result["warnings"] = notes
-        result["note"] = "pass `changes` to gui_propose (or apply_changes) to use this plan"
+        result["maxUncutTier"] = max_uncut_tier
+        result["note"] = "pass `changes` to gui_propose (or apply_changes) to use this plan. " + TIER_BY_LEVEL_NOTE
         return compact(result)
 
     def rank_affixes(self, slot: str, base: str | None = None, item_level: int | None = None,

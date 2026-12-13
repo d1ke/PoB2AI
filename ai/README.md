@@ -140,7 +140,7 @@ claude mcp add --transport http pob2ai http://127.0.0.1:8765/mcp
 | Group | Tools |
 |---|---|
 | Working build | `load_build` (build code / XML / file / `from_window`), `new_build`, `summary`, `stats`, `get_config`, `set_config`, `what_if`, `apply_changes`, `export_build`, `search_uniques`, `find_nodes` |
-| Advice | `rank_uniques` (prices, budget, gain per divine), `rank_nodes`, `rank_supports`, `best_support_set` (`max_uncut_tier`), `rank_affixes` |
+| Advice | `rank_uniques` (prices, budget, gain per divine), `rank_nodes`, `rank_supports`, `best_support_set` (`max_uncut_tier`: by default the tiers that drop at the build's level, for the first character in a league; 5 for later characters; `any`), `rank_affixes` |
 | Market, crafting | `price`, `rates`, `exalt_odds` (orb, omen side, targets, expected gain, cost per hit) |
 | PoB window | `gui_info`, `gui_open_build`, `gui_propose`, `gui_propose_batch`, `gui_compare_list`, `gui_compare_remove`, `gui_compare_clear`, `gui_screenshot` (JPEG as MCP image content), `gui_text_width` (pixel widths of texts in PoB's font, to check label layout) |
 

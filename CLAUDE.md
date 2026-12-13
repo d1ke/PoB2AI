@@ -166,8 +166,10 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   моста. Подключение (Claude Code `claude mcp add`, `.mcp.json`, Claude Desktop) — `ai/README.md`, раздел MCP.
   Инструменты (28): билд — `load_build` (код/XML/файл/`from_window` — копия билда из окна), `new_build`, `summary`,
   `stats`, `get_config`/`set_config`, `what_if`, `apply_changes` (всё или ничего), `export_build`, `search_uniques`,
-  `find_nodes`; советы — `rank_uniques`, `rank_nodes`, `rank_supports` (по умолчанию только огранка тиров ≤ 5 +
-  Lineage; с `max_uncut_tier=null` гемы вне окна огранки помечены `availability`), `best_support_set`,
+  `find_nodes`; советы — `rank_uniques`, `rank_nodes`, `rank_supports` / `best_support_set` (тир — как в библиотеке:
+  по умолчанию `max_uncut_tier="level"` (или `null`) — тиры, выпадающие на уровне билда, для первого персонажа лиги;
+  `5` — для следующих, `1`–`5` — явно, `"any"` — все гемы, вне окна огранки помечены `availability`; Lineage-гемы
+  `rank_supports` оставляет, в ответе `maxUncutTier`),
   `rank_affixes`; рынок/крафт — `price`, `rates`, `exalt_odds`; окно — `gui_info`, `gui_open_build`,
   `gui_propose`/`gui_propose_batch` (`source`: `window` — изменения к копии открытого билда, `headless` — рабочий
   билд сервера как есть; стандартная метка, `expect_class`/`expect_level`; рабочий билд после предложений
