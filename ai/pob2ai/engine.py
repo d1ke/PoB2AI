@@ -18,6 +18,7 @@ import queue
 import socket
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -84,12 +85,24 @@ class PobEngine:
         return self
 
     @classmethod
-    def connect_gui(cls, info_file: str | Path | None = None, timeout: float = 10.0) -> "PobEngine":
+    def connect_gui(cls, info_file: str | Path | None = None, timeout: float = 10.0, wait: float = 0.0) -> "PobEngine":
         """Connect to a running Path of Building window through the PoB2AI bridge.
 
         In the GUI the open build belongs to the user: only read methods, what_if and the
         compare_* methods are allowed. Do edits in a headless engine and show them with compare_add.
+        wait: keep retrying for this many seconds (e.g. until the user brings an idle PoB window up).
         """
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                return cls._connect_gui_once(info_file, timeout)
+            except PobEngineDied:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(1.0)
+
+    @classmethod
+    def _connect_gui_once(cls, info_file: str | Path | None, timeout: float) -> "PobEngine":
         info_path = Path(info_file) if info_file else paths.gui_bridge_info_file()
         try:
             bridge = json.loads(info_path.read_text(encoding="utf-8"))
@@ -288,6 +301,14 @@ class PobEngine:
         """
         return self.call("what_if", variants=variants, **_fields_param(fields))
 
+    def get_config(self, names: Iterable[str] | None = None) -> dict:
+        """Config tab inputs: {"values": set inputs, "defaults": PoB defaults of unset ones}."""
+        return self.call("get_config", **({"vars": list(names)} if names else {}))
+
+    def set_config(self, **values: Any) -> dict:
+        """Set config inputs (headless only), e.g. set_config(resistancePenalty=-20, enemyLevel=30)."""
+        return self.call("set_config", values=values)
+
     def search_uniques(
         self,
         query: str | None = None,
@@ -295,8 +316,12 @@ class PobEngine:
         slot: str | None = None,
         limit: int = 50,
         raw: bool = False,
+        max_level: int | bool | None = None,
     ) -> list[dict]:
+        """max_level: only items with a level requirement up to this; True = the build's level."""
         params: dict[str, Any] = {"limit": limit, "raw": raw}
+        if max_level is not None:
+            params["max_level"] = max_level
         if query:
             params["query"] = query
         if item_type:

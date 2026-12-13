@@ -115,9 +115,51 @@ local bridge = {
 	clients = { },
 	-- Time budget per frame (ms) so long request queues don't freeze the window
 	frameBudget = 50,
+	-- Longest wait for agent traffic per frame while the window is inactive (s); caps background FPS
+	idleWait = 0.1,
 	frames = 0,
 	lastHeartbeat = now(),
 }
+
+-- SimpleGraphic runs OnFrame for an inactive window only while the cursor is over it or a sub-script
+-- is running (ui_main.cpp, ui_main_c::Frame). Without frames the bridge cannot answer, so keep a
+-- sleeping sub-script alive. It stops within 0.25 s when PoB exits (the stop hook fires on the next line).
+local keepAliveScript = [[
+local socket = require("socket")
+while true do
+	socket.sleep(0.25)
+end
+]]
+
+local function startKeepAlive()
+	if opts.force or not LaunchSubScript then
+		return nil
+	end
+	local id = LaunchSubScript(keepAliveScript, "", "")
+	if id then
+		launch:RegisterSubScript(id)
+		log("keep-alive sub-script started")
+	else
+		log("keep-alive sub-script failed to start")
+	end
+	return id
+end
+bridge.keepAlive = startKeepAlive()
+
+-- Is the PoB window the active one? (only checked on Windows; the Lua thread owns the window)
+local isWindowActive
+do
+	local okFfi, ffi = pcall(require, "ffi")
+	if okFfi and ffi.os == "Windows" then
+		pcall(ffi.cdef, "void* GetActiveWindow(void);")
+		isWindowActive = function()
+			local ok, hwnd = pcall(ffi.C.GetActiveWindow)
+			return not ok or hwnd ~= nil
+		end
+	else
+		isWindowActive = function() return true end
+	end
+end
 
 local function sendAll(client, data)
 	-- Responses can be large (exported builds, raw item text): keep sending until done
@@ -232,9 +274,25 @@ function bridge:OnFrame()
 		log("serve error: %s", tostring(err))
 		ConPrintf("PoB2AI bridge error: %s", tostring(err))
 	end
+	if self.keepAlive and not IsSubScriptRunning(self.keepAlive) then
+		self.keepAlive = startKeepAlive()
+	end
+	-- In the background the keep-alive makes PoB render continuously; instead of spinning, wait for
+	-- agent traffic (wakes immediately on a connection or request) up to idleWait per frame.
+	if self.keepAlive and not isWindowActive() then
+		local watch = { server }
+		for _, client in ipairs(self.clients) do
+			watch[#watch + 1] = client.sock
+		end
+		pcall(socket.select, watch, nil, self.idleWait)
+	end
 end
 
 function bridge:Close()
+	if self.keepAlive then
+		AbortSubScript(self.keepAlive)
+		self.keepAlive = nil
+	end
 	for _, client in ipairs(self.clients) do
 		client.sock:close()
 	end

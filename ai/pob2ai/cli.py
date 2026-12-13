@@ -165,7 +165,7 @@ def cmd_propose(args: argparse.Namespace) -> Any:
     changes = _changes_from_args(args)
     if not changes:
         raise SystemExit("propose: give --changes, --item, --add-node or --remove-node")
-    gui = PobEngine.connect_gui()
+    gui = PobEngine.connect_gui(wait=args.wait)
     try:
         return propose_to_gui(gui, args.label, changes, show=not args.no_show, fields=_fields(args))
     finally:
@@ -257,6 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--add-node", action="append", help="passive node id or name to allocate (repeatable)")
     p.add_argument("--remove-node", action="append", help="passive node id or name to remove (repeatable)")
     p.add_argument("--no-show", action="store_true", help="don't switch the window to the Compare view")
+    p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     with_fields(p)
     p.set_defaults(func=cmd_propose)
 

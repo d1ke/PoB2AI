@@ -121,6 +121,12 @@ local function itemSummary(item, withRaw)
 		type = item.type,
 		rarity = item.rarity,
 		levelReq = item.requirements and item.requirements.level or nil,
+		requirements = item.requirements and object({
+			level = item.requirements.level,
+			str = (item.requirements.str or 0) > 0 and item.requirements.str or nil,
+			dex = (item.requirements.dex or 0) > 0 and item.requirements.dex or nil,
+			int = (item.requirements.int or 0) > 0 and item.requirements.int or nil,
+		}) or nil,
 		implicits = lines(item.implicitModLines),
 		explicits = lines(item.explicitModLines),
 		enchants = lines(item.enchantModLines),
@@ -499,6 +505,11 @@ function methods.search_uniques(params)
 		if match and params.slot and not build.itemsTab:IsItemValidForSlot(item, params.slot) then
 			match = false
 		end
+		-- max_level: only items the character can equip at that level (true = the build's level)
+		local maxLevel = params.max_level == true and build.characterLevel or tonumber(params.max_level)
+		if match and maxLevel and item.requirements and (item.requirements.level or 0) > maxLevel then
+			match = false
+		end
 		if match and query then
 			local hay = { item.name:lower(), (item.baseName or ""):lower() }
 			for _, list in ipairs({ item.implicitModLines, item.explicitModLines }) do
@@ -550,6 +561,57 @@ end
 
 function methods.shutdown()
 	return { bye = true }
+end
+
+-- Config tab inputs (enemy level, resistance penalty, conditions...). params.vars: optional list of names.
+-- Unset inputs fall back to PoB defaults, reported in `defaults` for the requested or known vars.
+function methods.get_config(params)
+	local input = build.configTab.input
+	local values, defaults = object(), object()
+	local wanted
+	if type(params.vars) == "table" then
+		wanted = { }
+		for _, var in ipairs(params.vars) do wanted[var] = true end
+	end
+	for var, value in pairs(input) do
+		if (not wanted or wanted[var]) and (type(value) ~= "table") then
+			values[var] = num(value)
+		end
+	end
+	for _, varData in ipairs(require("Modules.ConfigOptions")) do
+		local var = varData.var
+		if var and (not wanted or wanted[var]) and values[var] == nil then
+			if varData.defaultIndex and varData.list then
+				defaults[var] = varData.list[varData.defaultIndex].val
+			elseif varData.defaultState ~= nil then
+				defaults[var] = varData.defaultState
+			end
+		end
+	end
+	return { values = values, defaults = defaults }
+end
+
+-- Set config inputs, e.g. { values = { resistancePenalty = -20, enemyLevel = 30 } }; nil/false resets a value
+function methods.set_config(params)
+	if type(params.values) ~= "table" then
+		error("params.values is required")
+	end
+	local input = build.configTab.configSets[build.configTab.activeConfigSetId].input
+	for var, value in pairs(params.values) do
+		if value == false and type(input[var]) ~= "boolean" then
+			value = nil
+		end
+		input[var] = value
+	end
+	build.configTab:UpdateControls()
+	build.configTab:AddUndoState()
+	build.configTab:BuildModList()
+	recalc()
+	return methods.get_config({ vars = (function()
+		local vars = { }
+		for var in pairs(params.values) do vars[#vars + 1] = var end
+		return vars
+	end)() })
 end
 
 -- ---------------------------------------------------------------------------
@@ -650,7 +712,7 @@ end
 -- evaluate hypotheticals and add comparison builds; all edits happen in headless engines.
 local guiAllowed = {
 	info = true, summary = true, stats = true, export_build = true, what_if = true,
-	search_uniques = true, find_nodes = true,
+	search_uniques = true, find_nodes = true, get_config = true,
 	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true,
 }
 local noBuildNeeded = { info = true, shutdown = true }

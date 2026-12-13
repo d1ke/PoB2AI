@@ -188,6 +188,39 @@ class RealBuildTest(unittest.TestCase):
             self.assertNotIn("error", variant, variant["label"])
             self.assertGreaterEqual(variant["info"]["pointsFreed"], 1)
 
+    def test_config(self):
+        # The build does not set it, so PoB fills in its default: the endgame penalty
+        cfg = self.pob.get_config(["resistancePenalty"])
+        self.assertEqual({**cfg["defaults"], **cfg["values"]}["resistancePenalty"], -60)
+        before = self.pob.stats(["FireResist"])["FireResist"]
+        updated = self.pob.set_config(resistancePenalty=-20)
+        self.assertEqual(updated["values"]["resistancePenalty"], -20)
+        self.assertEqual(self.pob.stats(["FireResist"])["FireResist"], before + 40)
+
+    def test_uniques_for_level(self):
+        usable = self.pob.search_uniques(item_type="Ring", max_level=True, limit=500)
+        self.assertTrue(usable)
+        for item in usable:
+            self.assertLessEqual(item["requirements"].get("level", 0), 26, item["name"])
+        everything = self.pob.search_uniques(item_type="Ring", limit=500)
+        self.assertGreater(len(everything), len(usable))
+
+    def test_advisor_rankings(self):
+        from pob2ai.advisor import rank_nodes, rank_uniques
+
+        rings = rank_uniques(self.pob, slots=["Ring 1"])
+        self.assertTrue(rings)
+        dps = [r["delta"].get("CombinedDPS", 0) for r in rings]
+        self.assertEqual(dps, sorted(dps, reverse=True))
+        self.assertTrue(all(r["usable"] and r["slot"] == "Ring 1" for r in rings))
+        nodes = rank_nodes(self.pob, max_points=3)
+        self.assertTrue(nodes)
+        self.assertTrue(all(1 <= n["points"] <= 3 for n in nodes))
+        per_point = [n["perPoint"] for n in nodes]
+        self.assertEqual(per_point, sorted(per_point, reverse=True))
+        # The build itself is unchanged by the searches
+        self.assertEqual(self.pob.summary()["tree"]["pointsUsed"], self.summary["tree"]["pointsUsed"])
+
     def test_compare_in_headless(self):
         # Compare entries work in headless engines too (used by tests and offline reports)
         xml = self.pob.export_xml()
