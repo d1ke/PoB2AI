@@ -8,9 +8,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from .engine import PobEngine
+
+if TYPE_CHECKING:
+    from .market import Market
 
 DEFAULT_FIELDS = [
     "CombinedDPS", "Life", "EnergyShield", "Mana", "TotalEHP",
@@ -40,10 +43,16 @@ def rank_uniques(
     max_level: int | bool = True,
     fields: list[str] | None = None,
     usable_only: bool = True,
+    market: "Market | None" = None,
+    budget: float | None = None,
+    min_gain: float = 0.0,
 ) -> list[dict]:
     """Try every unique that fits each slot; returns rows sorted by delta[metric] (best first).
 
     Row: slot, name, replaces, levelReq, requirements, usable (attributes met after the swap), delta, stats.
+    With a market each row also gets price (Price.to_dict() or None if poe.ninja doesn't track it) and
+    gainPerDivine = delta[metric] / price; budget (divine) drops rows priced above it (unpriced rows stay,
+    flagged by price None). min_gain drops rows whose delta[metric] is not above it.
     """
     fields = fields or DEFAULT_FIELDS
     if metric not in fields:
@@ -64,7 +73,10 @@ def rank_uniques(
             usable = _meets_attributes(cand.get("requirements"), variant["stats"])
             if usable_only and not usable:
                 continue
-            rows.append({
+            gain = variant["delta"].get(metric, 0)
+            if gain <= min_gain:
+                continue
+            row = {
                 "slot": slot,
                 "name": cand["name"],
                 "replaces": current["name"] if current else None,
@@ -74,9 +86,26 @@ def rank_uniques(
                 "raw": cand["raw"],
                 "delta": variant["delta"],
                 "stats": variant["stats"],
-            })
+            }
+            if market is not None:
+                price = market.unique_price(cand["name"])
+                if budget is not None and price is not None and price.divine > budget:
+                    continue
+                row["price"] = price.to_dict() if price else None
+                row["gainPerDivine"] = gain / max(price.divine, MIN_PRICE_DIVINE) if price else None
+            rows.append(row)
     rows.sort(key=lambda r: r["delta"].get(metric, 0), reverse=True)
     return rows
+
+
+# Floor for price-efficiency maths: below ~1 exalted everything is "basically free"
+MIN_PRICE_DIVINE = 0.01
+
+
+def best_value(rows: list[dict], top: int = 10) -> list[dict]:
+    """Priced rows ordered by gain per divine (needs rank_uniques(..., market=...))."""
+    priced = [r for r in rows if r.get("gainPerDivine") is not None]
+    return sorted(priced, key=lambda r: r["gainPerDivine"], reverse=True)[:top]
 
 
 def rank_nodes(
@@ -132,5 +161,12 @@ def summarize_rows(rows: list[dict], base: dict[str, Any], metric: str, top: int
         d = r["delta"]
         extra = ", ".join(f"{k} {v:+.0f}" for k, v in d.items() if k != metric and k in ("Life", "TotalEHP", "FireResist", "ColdResist", "LightningResist", "ChaosResist") and v)
         where = f"{r['slot']}: " if "slot" in r else f"{r['points']} pts: "
-        lines.append(f"{where}{r['name']}  {metric} {d.get(metric, 0):+.1f} ({pct(d, base, metric):+.0f}%)" + (f"; {extra}" if extra else ""))
+        price = ""
+        if "price" in r:
+            p = r["price"]
+            price = "  [price: not on poe.ninja]" if p is None else (
+                f"  [{p['divine']:.2f} div]" if p["divine"] >= 1 else f"  [{p['exalted']:.0f} ex]") + (
+                " few listings" if p and p.get("low_confidence") else "")
+        lines.append(f"{where}{r['name']}  {metric} {d.get(metric, 0):+.1f} ({pct(d, base, metric):+.0f}%)"
+                     + (f"; {extra}" if extra else "") + price)
     return lines

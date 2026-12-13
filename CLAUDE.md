@@ -71,6 +71,16 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   рабочая папка — корень репо. Проверка связи: `python -m pob2ai gui-info`.
 - `ai/pob2ai/advisor.py` — поиски улучшений поверх движка: `rank_uniques` (все уники по слотам, с фильтром по
   уровню и атрибутам), `rank_nodes` (достижимые ноды, выгода на очко). Запускать на headless-движке.
+- `ai/pob2ai/market.py` — **цены** (poe.ninja, только economy-эндпоинты): `Market().unique_price("Title, Base")`,
+  `currency_price(name)` (валюта, эссенции, руны, омены…), `rates()` (exalted/chaos за divine), `price_item(summary)`.
+  Цены в divine + exalted; лига — текущая софткор-лига poe.ninja (или `league=`/`POB2AI_LEAGUE`).
+  Сопоставление уников по имени и базе; Runemastered/Runeforged — отдельные предметы, не смешивать.
+  `< 10` лотов → `low_confidence`. Рары poe.ninja не оценивает (→ `None`; для них нужен trade2).
+  Кэш на диске `ai/local/cache/market/` (TTL 30 мин, ETag/304, при ошибке сети — устаревший кэш).
+  User-Agent нейтральный (`PoB2AI/0.1`), без контактов пользователя; свой — через `POB2AI_USER_AGENT`.
+  `advisor.rank_uniques(..., market=, budget=)` добавляет `price` и `gainPerDivine`; `advisor.best_value(rows)`.
+  CLI: `price NAME…`, `market-refresh`, `advise-uniques BUILD [--metric] [--budget]`.
+  Тесты рынка — без сети, на синтетических ответах (`ai/tests/test_market.py`).
 - Конфиг: `get_config` / `set_config` (`resistancePenalty`, `enemyLevel`, условия). Импортированные билды часто
   без `resistancePenalty` → PoB берёт эндгеймовые −60%, для персонажа на кампании резисты занижены.
 - Ограничения метрик: нода/предмет с нулевой дельтой DPS/EHP не обязательно бесполезны (лич, реген, AoE,

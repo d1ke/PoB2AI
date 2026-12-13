@@ -10,6 +10,7 @@ from typing import Any
 
 from .buildcode import BuildCodeError, decode_build_code, encode_build_code, looks_like_xml
 from .engine import PobEngine, PobEngineDied, PobEngineError
+from .market import Market, MarketError
 from .paths import PobPathError
 
 
@@ -179,6 +180,8 @@ def cmd_propose_batch(args: argparse.Namespace) -> Any:
     proposals = json.loads(_read_text(args.file))
     gui = PobEngine.connect_gui(wait=args.wait)
     try:
+        if args.replace:
+            gui.compare_clear()
         with PobEngine() as headless:
             results = []
             for i, proposal in enumerate(proposals):
@@ -191,6 +194,46 @@ def cmd_propose_batch(args: argparse.Namespace) -> Any:
             return results
     finally:
         gui.close()
+
+
+def cmd_price(args: argparse.Namespace) -> Any:
+    market = Market(league=args.league)
+    result: dict[str, Any] = {"league": market.league, "rates": market.rates(), "prices": {}}
+    for name in args.names:
+        price = market.unique_price(name) if not args.currency else None
+        if price is None:
+            price = market.currency_price(name)
+        result["prices"][name] = price.to_dict() if price else None
+    return result
+
+
+def cmd_market_refresh(args: argparse.Namespace) -> Any:
+    market = Market(league=args.league, ttl=0)
+    market.rates()
+    market.unique_price("")
+    market.currency_price("")
+    return {"league": market.league, "cache": str(market.cache_dir), "rates": market.rates()}
+
+
+def cmd_advise_uniques(args: argparse.Namespace) -> Any:
+    from .advisor import best_value, rank_uniques
+
+    market = None if args.no_prices else Market(league=args.league)
+    slots = [s.strip() for s in args.slots.split(",")] if args.slots else None
+    pob = _engine_with_build(args)
+    try:
+        base = pob.stats([args.metric])
+        rows = rank_uniques(pob, slots=slots, metric=args.metric, market=market, budget=args.budget)
+    finally:
+        pob.close()
+    for row in rows:
+        row.pop("raw", None)
+        row.pop("stats", None)
+    out: dict[str, Any] = {"metric": args.metric, "base": base, "best": rows[: args.top]}
+    if market is not None:
+        out["league"] = market.league
+        out["bestValue"] = best_value(rows, args.top)
+    return out
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -286,8 +329,30 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file", help="JSON file: [{\"label\": ..., \"changes\": [...]}, ...]")
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     p.add_argument("--show-last", action="store_true", help="switch the window to Compare on the last proposal")
+    p.add_argument("--replace", action="store_true", help="remove earlier 'AI: ...' comparisons first")
     with_fields(p)
     p.set_defaults(func=cmd_propose_batch)
+
+    # Market prices (poe.ninja)
+    p = sub.add_parser("price", help="poe.ninja price of uniques or currency (in divine and exalted)")
+    p.add_argument("names", nargs="+", help="e.g. 'Astramentis' 'Headhunter, Heavy Belt' 'Exalted Orb'")
+    p.add_argument("--currency", action="store_true", help="look the names up as currency/exchange items only")
+    p.add_argument("--league", help="league (default: poe.ninja's current softcore league)")
+    p.set_defaults(func=cmd_price)
+
+    p = sub.add_parser("market-refresh", help="download fresh poe.ninja prices into the cache")
+    p.add_argument("--league")
+    p.set_defaults(func=cmd_market_refresh)
+
+    p = sub.add_parser("advise-uniques", help="rank unique swaps for a build, with prices")
+    with_build(p)
+    p.add_argument("--metric", default="CombinedDPS", help="output field to maximise (e.g. CombinedDPS, TotalEHP)")
+    p.add_argument("--slots", help="comma-separated slots (default: all gear slots)")
+    p.add_argument("--budget", type=float, help="max price per item in divine")
+    p.add_argument("--top", type=int, default=10)
+    p.add_argument("--no-prices", action="store_true", help="skip poe.ninja")
+    p.add_argument("--league")
+    p.set_defaults(func=cmd_advise_uniques)
 
     return parser
 
@@ -299,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         result = args.func(args)
-    except (PobEngineError, PobEngineDied, PobPathError, BuildCodeError) as exc:
+    except (PobEngineError, PobEngineDied, PobPathError, BuildCodeError, MarketError) as exc:
         json.dump({"error": str(exc)}, sys.stderr, ensure_ascii=False)
         sys.stderr.write("\n")
         return 1

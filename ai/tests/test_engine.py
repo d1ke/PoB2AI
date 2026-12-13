@@ -221,6 +221,25 @@ class RealBuildTest(unittest.TestCase):
         # The build itself is unchanged by the searches
         self.assertEqual(self.pob.summary()["tree"]["pointsUsed"], self.summary["tree"]["pointsUsed"])
 
+    def test_advisor_with_prices(self):
+        from pob2ai.advisor import best_value, rank_uniques
+        from test_market import FixedMarket
+
+        plain = rank_uniques(self.pob, slots=["Ring 1", "Ring 2"])
+        top = plain[0]["name"].split(", ")[0]
+        market = FixedMarket({top: 50.0})
+        priced = rank_uniques(self.pob, slots=["Ring 1", "Ring 2"], market=market)
+        self.assertEqual(len(priced), len(plain))
+        top_rows = [r for r in priced if r["name"].startswith(top)]
+        self.assertTrue(all(r["price"]["divine"] == 50.0 and r["gainPerDivine"] > 0 for r in top_rows))
+        unpriced = [r for r in priced if not r["name"].startswith(top)]
+        self.assertTrue(all(r["price"] is None and r["gainPerDivine"] is None for r in unpriced))
+        # Budget drops priced items above it, keeps unpriced ones
+        cheap = rank_uniques(self.pob, slots=["Ring 1", "Ring 2"], market=market, budget=10)
+        self.assertFalse(any(r["name"].startswith(top) for r in cheap))
+        self.assertEqual(len(cheap), len(unpriced))
+        self.assertEqual([r["name"] for r in best_value(priced)], [r["name"] for r in top_rows][:10])
+
     def test_compare_in_headless(self):
         # Compare entries work in headless engines too (used by tests and offline reports)
         xml = self.pob.export_xml()

@@ -70,6 +70,17 @@ python -m pob2ai propose --label "better ring" --item ring.txt --slot "Ring 1"
 python -m pob2ai compare-clear      # removes only "AI: ..." comparisons
 ```
 
+## Prices
+
+`pob2ai.market.Market` reads poe.ninja's PoE2 economy data (current softcore league, cached for
+30 minutes in `ai/local/cache/market/`). Prices are in Divine Orbs plus the Exalted equivalent.
+Uniques and exchange items (currency, essences, runes, omens...) are priced; rare items are not.
+
+```powershell
+python -m pob2ai price "Astramentis" "Exalted Orb"
+python -m pob2ai advise-uniques build.xml --metric CombinedDPS --budget 2
+```
+
 ## Tests
 
 ```powershell
