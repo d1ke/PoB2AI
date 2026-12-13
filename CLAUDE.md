@@ -224,15 +224,16 @@ Busted, тесты в `spec/System/*_spec.lua`, конфиг `.busted` (дире
 
 ### Поддержка модов
 
-Отчёт: `python -m pob2ai mod-support [--category affix:Item|unique|tree|…] [--triage parser|mechanic|no-effect|untriaged]
+Отчёт: `python -m pob2ai mod-support [--category affix:Item|unique|tree|…] [--triage parser|mechanic|no-effect|data|untriaged]
 [--fresh] [--summary]` (метод движка `mod_support`, `ai/pob2ai/lua/mod_support.lua` + `ai/pob2ai/mod_support.py`).
 Цифры, триаж и порядок работы над парсером — `ai/MOD_SUPPORT.md`.
-Доля строк «не поддержано» после первой партии шаблонов (2026-12-13): крафтовые аффиксы `ModItem` (с весом) — 2.7%,
-без веса (эссенции, hand wraps) — 12%, Desecrated — 15%, руны/соул-коры — 22%, чармы — 49%, коррапт — 2%;
-уники — 11% строк, проблемы у 201 из 443 уников; дерево: обычные — 7%, notable — 19%, keystone — 29%, асцендансы — 26%.
-Неподдержанное бывает трёх видов: (1) нет шаблона в `ModParser.lua`, хотя механика в калькуляторе есть;
-(2) механики нет в `CalcOffence`/`CalcDefence`/`CalcPerform` (Infusions, Remnants, Glory, триггеры и т.п.) —
-это большая часть остатка; (3) мод не влияет на DPS/EHP (золото, rarity, подбор, on-kill восстановление).
+Доля строк «не поддержано» после второй партии шаблонов (2026-12-13): крафтовые аффиксы `ModItem` (с весом) — 2.7%,
+без веса (эссенции и т.п.) — 6%, Desecrated — 14%, руны/соул-коры — 22%, чармы — 49%, коррапт — 2%;
+уники — 11% строк, проблемы у 197 из 443 уников; дерево: обычные — 7%, notable — 19%, keystone — 28%, асцендансы — 26%.
+Неподдержанное бывает четырёх видов: (1) нет шаблона в `ModParser.lua`, хотя механика в калькуляторе есть
+(проверенных таких сейчас нет); (2) механики нет в `CalcOffence`/`CalcDefence`/`CalcPerform` (Infusions, Remnants,
+Glory, триггеры и т.п.) — это большая часть остатка; (3) мод не влияет на DPS/EHP (золото, rarity, подбор,
+on-kill восстановление); (4) битый текст в данных уников (id мода вместо текста).
 `+N to Maximum Darkness` на нодах дерева — не алиас Nightguard: upstream держит их раздельно (`TestDefence_spec.lua`).
 
 ## Внешние источники данных (для агентского слоя)

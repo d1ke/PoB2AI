@@ -430,7 +430,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "affix:Charm, affix:Runes, unique, tree:Normal, tree:Notable, tree:Keystone, tree:ascendancy, "
                         "or a prefix (affix, tree); repeatable or comma-separated (default: all)")
     p.add_argument("--status", action="append", choices=["unsupported", "partial"], help="only these line statuses")
-    p.add_argument("--triage", action="append", choices=["parser", "mechanic", "no-effect", "untriaged"],
+    p.add_argument("--triage", action="append", choices=["parser", "mechanic", "no-effect", "data", "untriaged"],
                    help="only line groups with this triage")
     p.add_argument("--fresh", action="store_true",
                    help="re-parse with the current ModParser.lua instead of Data/ModCache.lua (use while editing the parser)")
