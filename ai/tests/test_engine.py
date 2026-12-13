@@ -319,6 +319,26 @@ class RealBuildTest(unittest.TestCase):
         self.assertEqual(greater["eligible"], 0)
         self.assertIn("minimum modifier level 35", greater["warning"])
 
+    def test_skill_breakdown(self):
+        before = self.pob.stats(["CombinedDPS", "TotalDPS"])
+        breakdown = self.pob.skill_breakdown()
+        self.assertEqual(breakdown["label"], "Shred")
+        skills = {s["name"]: s for s in breakdown["skills"]}
+        parts = [p["label"] for p in skills["Shred"]["statSets"]]
+        self.assertEqual(parts[:3], ["Normal Strikes", "Fast Strikes", "Final Strike"])
+        self.assertIn("Ice Fragments", skills)
+        normal = skills["Shred"]["statSets"][0]
+        # The selected stat set gives the build's own numbers; the build is unchanged afterwards
+        self.assertAlmostEqual(normal["TotalDPS"], before["TotalDPS"], places=3)
+        physical = normal["mainHand"]["damage"]["Physical"]
+        self.assertGreater(physical["max"], physical["min"])
+        self.assertGreater(skills["Shred"]["statSets"][2]["mainHand"]["AverageHit"], normal["mainHand"]["AverageHit"])
+        self.assertEqual(self.pob.stats(["CombinedDPS", "TotalDPS"]), before)
+        other = self.pob.skill_breakdown(2)
+        self.assertEqual(other["group"], 2)
+        with self.assertRaises(PobEngineError):
+            self.pob.skill_breakdown(99)
+
     def test_best_support_set(self):
         from pob2ai.advisor import best_support_set
         from pob2ai.gamedata import support_gem_tier

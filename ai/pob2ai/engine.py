@@ -434,6 +434,11 @@ class PobEngine:
         """Add a socket group in PoB paste format, e.g. "Fireball 20/0  1\\nSpell Echo 20/0  1"."""
         return self.call("add_skill", text=text, main=main)
 
+    def skill_breakdown(self, group: int | None = None) -> dict:
+        """Damage of every skill and stat set of a socket group (default: the main one), like the in-game skill
+        window: per hand damage ranges by type, average hit, hit chance, crit, speed, DPS. The build is unchanged."""
+        return self.call("skill_breakdown", **({} if group is None else {"group": group}))
+
     def set_main_skill(self, index: int, fields: Iterable[str] | str | None = None) -> dict:
         return self.call("set_main_skill", index=index, **_fields_param(fields))
 

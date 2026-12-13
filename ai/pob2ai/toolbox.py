@@ -365,6 +365,11 @@ class Toolbox:
             engine = self._build()
             return compact(engine.stats("all" if all_fields else (fields or KEY_STATS)))
 
+    def skill_breakdown(self, group: int | None = None) -> dict[str, Any]:
+        with self._lock:
+            engine = self._build()
+            return compact(engine.skill_breakdown(group))
+
     def get_config(self, names: list[str] | None = None) -> dict[str, Any]:
         with self._lock:
             return compact(self._build().get_config(names))

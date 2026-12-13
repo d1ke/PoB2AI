@@ -209,6 +209,16 @@ def build_server(toolbox: Toolbox | None = None) -> MCPServer:
         """PoB's calculated stats of the working build (CombinedDPS, Life, TotalEHP, resistances, ...)."""
         return box.stats(fields, all_fields=all)
 
+    @tool("Skill damage by part", READ)
+    def skill_breakdown(
+        group: Annotated[int | None, Field(description="socket group index (summary socketGroups); default: the main one")] = None,
+    ) -> dict:
+        """Damage of every skill and stat set of a socket group (e.g. Normal Strikes / Fast Strikes / Final Strike and
+        a triggered skill), like the in-game skill window: DPS, average hit, hit chance, crit, speed and per hand
+        damage ranges by type. Compare it with the player's in-game numbers to check the build matches the game; the
+        enemy config (enemyIsBoss, enemyLevel) changes DPS but not the ranges. The build is unchanged."""
+        return box.skill_breakdown(group)
+
     @tool("Read config", READ)
     def get_config(names: Annotated[list[str] | None, Field(description="config input names; default: all set inputs")] = None) -> dict:
         """PoB Config tab inputs of the working build: {values: set inputs, defaults: defaults of unset ones}."""

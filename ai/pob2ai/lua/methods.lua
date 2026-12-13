@@ -375,6 +375,82 @@ function methods.add_skill(params)
 	return methods.summary({})
 end
 
+-- Damage of every skill and stat set of a socket group, like the in-game skill window: per hand damage ranges by type,
+-- average hit, hit chance, crit, speed and DPS. params: group (socket group index, default the main one).
+-- Uses the what-if calculator; the selected skill and stat set of the group are restored afterwards.
+local breakdownDamageTypes = { "Physical", "Lightning", "Cold", "Fire", "Chaos" }
+local breakdownSkillFields = { "TotalDPS", "CombinedDPS", "AverageHit", "AverageDamage", "HitChance", "CritChance", "CritMultiplier", "Speed", "Time" }
+local breakdownHandFields = { "AverageHit", "AverageDamage", "HitChance", "CritChance", "CritMultiplier", "Speed", "Accuracy" }
+local function breakdownHand(handOutput)
+	local hand = object()
+	for _, field in ipairs(breakdownHandFields) do
+		if type(handOutput[field]) == "number" then
+			hand[field] = num(handOutput[field])
+		end
+	end
+	local damage = object()
+	for _, damageType in ipairs(breakdownDamageTypes) do
+		local min, max = handOutput[damageType .. "Min"], handOutput[damageType .. "Max"]
+		if type(min) == "number" and type(max) == "number" and max > 0 then
+			damage[damageType] = { min = num(min), max = num(max), effMult = num(handOutput[damageType .. "EffMult"]) }
+		end
+	end
+	hand.damage = damage
+	return hand
+end
+
+function methods.skill_breakdown(params)
+	local groupIndex = tonumber(params.group) or build.mainSocketGroup
+	local group = build.skillsTab.socketGroupList[groupIndex]
+	if not group then
+		error("invalid socket group index: " .. tostring(params.group))
+	end
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local savedMainActiveSkill = group.mainActiveSkill
+	local skills = { }
+	for skillIndex, activeSkill in ipairs(group.displaySkillList or { }) do
+		local effect = activeSkill.activeEffect
+		local grantedEffect = effect.grantedEffect
+		local gem = effect.srcInstance
+		local savedStatSet = gem.statSet and gem.statSet[grantedEffect.id]
+		local parts = { }
+		for setIndex, statSet in ipairs(grantedEffect.statSets or { }) do
+			group.mainActiveSkill = skillIndex
+			gem.statSet = gem.statSet or { }
+			gem.statSet[grantedEffect.id] = setIndex
+			local ok, output = pcall(calcFunc, { mainSocketGroup = groupIndex })
+			gem.statSet[grantedEffect.id] = savedStatSet
+			group.mainActiveSkill = savedMainActiveSkill
+			local part = { label = statSet.label }
+			if not ok then
+				part.error = tostring(output)
+			else
+				for _, field in ipairs(breakdownSkillFields) do
+					if type(output[field]) == "number" then
+						part[field] = num(output[field])
+					end
+				end
+				if output.MainHand then
+					part.mainHand = breakdownHand(output.MainHand)
+				end
+				if output.OffHand then
+					part.offHand = breakdownHand(output.OffHand)
+				end
+				if not output.MainHand and not output.OffHand then
+					part.damage = breakdownHand(output).damage
+				end
+			end
+			parts[#parts + 1] = part
+		end
+		skills[#skills + 1] = { name = grantedEffect.name, level = effect.level, statSets = parts }
+	end
+	local gems = { }
+	for _, gem in ipairs(group.gemList or { }) do
+		gems[#gems + 1] = { name = gem.nameSpec, level = gem.level, quality = gem.quality, enabled = gem.enabled }
+	end
+	return { group = groupIndex, label = stripColors(group.displayLabel or group.label or ""), gems = gems, skills = skills }
+end
+
 function methods.set_main_skill(params)
 	local index = tonumber(params.index)
 	if not index or not build.skillsTab.socketGroupList[index] then
@@ -1144,6 +1220,7 @@ local guiAllowed = {
 	info = true, summary = true, stats = true, export_build = true, what_if = true,
 	search_uniques = true, find_nodes = true, get_config = true, rank_supports = true, affix_values = true,
 	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true, compare_show = true,
+	skill_breakdown = true,
 	open_build = true, screenshot = true, text_width = true,
 }
 local noBuildNeeded = { info = true, shutdown = true, open_build = true, screenshot = true, text_width = true, mod_support = true }

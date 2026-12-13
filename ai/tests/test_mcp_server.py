@@ -369,7 +369,7 @@ EXPECTED_TOOLS = {
     "export_build", "search_uniques", "find_nodes", "rank_uniques", "rank_nodes", "rank_supports",
     "best_support_set", "rank_affixes", "price", "rates", "exalt_odds", "gui_info", "gui_open_build",
     "gui_propose", "gui_propose_batch", "gui_compare_list", "gui_compare_remove", "gui_compare_clear",
-    "gui_screenshot", "gui_text_width", "gui_compare_show",
+    "gui_screenshot", "gui_text_width", "gui_compare_show", "skill_breakdown",
 }
 # A 1x1 JPEG
 TINY_JPEG = bytes.fromhex(
