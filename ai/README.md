@@ -16,7 +16,7 @@ python -m pob2ai info
 ```
 
 No third-party Python packages are needed (Python 3.10+). Optional: `pip install -e ai`
-gives a `pob2ai` command.
+gives a `pob2ai` command; `pip install -e "ai[mcp]"` adds the MCP server (see [MCP](#mcp)).
 
 ## Python
 
@@ -82,11 +82,82 @@ python -m pob2ai price "Astramentis" "Exalted Orb"
 python -m pob2ai advise-uniques build.xml --metric CombinedDPS --budget 2
 ```
 
+## MCP
+
+`pob2ai.mcp_server` exposes the library as an [MCP](https://modelcontextprotocol.io) server, so any MCP client
+(Claude Code, Claude Desktop, Cursor, other agents) can use it. It is a thin optional layer: the tools are the
+methods of `pob2ai.toolbox.Toolbox` (dependency-free), and only `mcp_server.py` needs the official MCP Python SDK
+(`mcp` 2.x, the `mcp` extra). One server process keeps one headless PoB engine with a *working build* (started on
+the first call, ~2 s; later calls take milliseconds) and connects to the PoB window on demand. Every stdio
+client starts its own server process, hence its own engine (~0.4-0.6 GB of RAM) and working build.
+
+### Install (once, in the main checkout)
+
+```powershell
+cd C:\Users\User\Projects\PoB2AI\ai
+python -m pob2ai setup                        # LuaJIT for the engine, if not done yet
+python -m venv .venv                          # git-ignored
+.venv\Scripts\python -m pip install -e ".[mcp]"
+```
+
+The server is then `C:\Users\User\Projects\PoB2AI\ai\.venv\Scripts\pob2ai-mcp.exe`
+(same as `.venv\Scripts\python.exe -m pob2ai.mcp_server`); it talks MCP over stdio.
+
+### Connect
+
+Claude Code (all projects; use `--scope project` to write a `.mcp.json` into the current project instead):
+
+```powershell
+claude mcp add pob2ai --scope user -- C:\Users\User\Projects\PoB2AI\ai\.venv\Scripts\pob2ai-mcp.exe
+```
+
+Or a project `.mcp.json` (Claude Code) / `.cursor/mcp.json` (Cursor) / Claude Desktop's
+`claude_desktop_config.json` (Settings → Developer → Edit Config; usually `%APPDATA%\Claude\`), all the same shape:
+
+```json
+{
+  "mcpServers": {
+    "pob2ai": {
+      "command": "C:\\Users\\User\\Projects\\PoB2AI\\ai\\.venv\\Scripts\\pob2ai-mcp.exe",
+      "args": []
+    }
+  }
+}
+```
+
+Restart Claude Desktop after editing its config. Optional `"env"`: `POB2AI_LEAGUE` (price league),
+`POB2AI_GUI_INFO` (bridge file of another PoB checkout), `POB2AI_LUAJIT`, `POB2AI_REPO`.
+
+HTTP instead of stdio (for clients that only speak HTTP; loopback only, no authentication):
+
+```powershell
+.venv\Scripts\pob2ai-mcp.exe --transport streamable-http --port 8765
+claude mcp add --transport http pob2ai http://127.0.0.1:8765/mcp
+```
+
+### Tools
+
+| Group | Tools |
+|---|---|
+| Working build | `load_build` (build code / XML / file / `from_window`), `new_build`, `summary`, `stats`, `get_config`, `set_config`, `what_if`, `apply_changes`, `export_build`, `search_uniques`, `find_nodes` |
+| Advice | `rank_uniques` (prices, budget, gain per divine), `rank_nodes`, `rank_supports`, `best_support_set` (`max_uncut_tier`), `rank_affixes` |
+| Market, crafting | `price`, `rates`, `exalt_odds` (orb, omen side, targets, expected gain, cost per hit) |
+| PoB window | `gui_info`, `gui_open_build`, `gui_propose`, `gui_propose_batch`, `gui_compare_list`, `gui_compare_remove`, `gui_compare_clear`, `gui_screenshot` (JPEG as MCP image content) |
+
+Items can be given as raw text or by unique name (`{"unique": "Andvarius", "slot": "Ring 1"}`). Changes
+(`apply_changes`, proposals) use the `apply_change` format: `level`, `item`, `add_nodes`, `remove_nodes`, `skill`,
+`gem`, `add_mod`, `main_skill`. Results are compact JSON (numbers to 6 significant digits, no raw item text unless
+asked). The server's instructions tell the agent the rules: the window's open build is the user's (it is never
+edited; suggestions go to the Compare tab with the standard `AI [price] +X% DPS; +Y% EHP; comment` label, English
+ASCII comments, `expect_class`/`expect_level` guards), `discard_unsaved` only with the user's consent, supports
+outside the gem cutting window are not suggested, and Exalted odds carry the poe2db.tw attribution.
+
 ## Tests
 
 ```powershell
 cd ai
 python -m unittest discover -s tests -v
+.venv\Scripts\python -m unittest discover -s tests      # with the MCP SDK: also the MCP tests
 ```
 
-Engine tests are skipped when no compatible LuaJIT is available.
+Engine tests are skipped when no compatible LuaJIT is available; MCP tests when the SDK is not installed.
