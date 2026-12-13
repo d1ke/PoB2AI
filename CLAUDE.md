@@ -58,6 +58,9 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   и `compare_*`; правки делаются в headless-движке, результат показывается во вкладке Compare
   (`propose_to_gui` / `python -m pob2ai propose`) с меткой `AI: …`. Агент может удалять только свои `AI:`-сравнения.
   Тяжёлые переборы — только в headless (в GUI они морозят окно).
+  Перед отправкой предложений проверяй, что в окне открыт нужный билд: `gui.wait_for_build({"class": …,
+  "level": …}, wait=…)` / `propose(-batch) --expect-class … --expect-level …` — иначе PoB, только что запущенный
+  с пустым билдом, получит сравнения не к тому персонажу. Набор предложений целиком: `propose-batch --replace`.
 - `ai/pob2ai/engine.py` — `PobEngine` (клиент процесса), `buildcode.py` — build code ↔ XML (base64url + zlib,
   в Python, т.к. в headless `Inflate`/`Deflate` — заглушки), `luajit_setup.py` — `python -m pob2ai setup`,
   `cli.py` — `python -m pob2ai <cmd>` (JSON на выходе), `paths.py` — поиск репо/LuaJIT
