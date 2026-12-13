@@ -273,6 +273,24 @@ function methods.load_build(params)
 	return methods.summary({})
 end
 
+-- Open a build in place of the current one, as PoB's own import does. Only on the user's request in the
+-- GUI: refuses to replace a build with unsaved changes unless params.discard_unsaved (in dev mode PoB
+-- still autosaves the old build, to its file or Builds/~~temp~~.xml; installed PoB does not). The switch happens
+-- on the next frame (poll summary/wait_for_build); in headless it is immediate, like load_build.
+function methods.open_build(params)
+	if type(params.xml) ~= "string" then
+		error("params.xml is required")
+	end
+	if ctx.mode ~= "gui" then
+		return methods.load_build(params)
+	end
+	if build and build.unsaved and not params.discard_unsaved then
+		error("the build open in Path of Building has unsaved changes; save it there first (or pass discard_unsaved)")
+	end
+	launch.main:SetMode("BUILD", false, params.name or "PoB2AI build", params.xml)
+	return { opening = true, name = params.name or "PoB2AI build" }
+end
+
 function methods.export_build()
 	return { xml = build:SaveDB("code") }
 end
@@ -710,12 +728,14 @@ end
 
 -- Methods that may run in the GUI. The open build belongs to the user: in the GUI agents only read it,
 -- evaluate hypotheticals and add comparison builds; all edits happen in headless engines.
+-- open_build is the one exception, for when the user asks the agent to open a build in the window.
 local guiAllowed = {
 	info = true, summary = true, stats = true, export_build = true, what_if = true,
 	search_uniques = true, find_nodes = true, get_config = true,
 	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true,
+	open_build = true,
 }
-local noBuildNeeded = { info = true, shutdown = true }
+local noBuildNeeded = { info = true, shutdown = true, open_build = true }
 
 local function dispatch(req)
 	if type(req) ~= "table" then

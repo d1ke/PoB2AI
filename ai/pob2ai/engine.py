@@ -15,6 +15,7 @@ import collections
 import itertools
 import json
 import queue
+import re
 import socket
 import subprocess
 import threading
@@ -273,6 +274,37 @@ class PobEngine:
         if name:
             params["name"] = name
         return self.call("load_build", **params)
+
+    def open_build(
+        self,
+        xml: str | None = None,
+        code: str | None = None,
+        path: str | Path | None = None,
+        name: str | None = None,
+        discard_unsaved: bool = False,
+        wait: float = 60.0,
+    ) -> dict:
+        """Open a build in the PoB window (only when the user asks for it) and wait until it is loaded.
+
+        Refuses to replace a build with unsaved changes unless discard_unsaved. In headless engines this
+        is load_build. Returns the summary of the opened build.
+        """
+        if path is not None:
+            text = Path(path).read_text(encoding="utf-8")
+            xml, code = (text, None) if looks_like_xml(text) else (None, text)
+            name = name or Path(path).stem
+        if xml is None and code is not None:
+            xml = decode_build_code(code)
+        if xml is None:
+            raise ValueError("pass xml, code or path")
+        result = self.call("open_build", xml=xml, name=name or "PoB2AI build", discard_unsaved=discard_unsaved)
+        if self.mode != "gui":
+            return result
+        cls = re.search(r'<Build\b[^>]*\bclassName="([^"]*)"', xml)
+        level = re.search(r'<Build\b[^>]*\blevel="(\d+)"', xml)
+        return self.wait_for_build(
+            {"class": cls.group(1) if cls else None, "level": int(level.group(1)) if level else None}, wait=wait
+        )
 
     def export_xml(self) -> str:
         return self.call("export_build")["xml"]

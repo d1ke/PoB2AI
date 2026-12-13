@@ -148,6 +148,15 @@ def cmd_gui_info(args: argparse.Namespace) -> Any:
         gui.close()
 
 
+def cmd_gui_open(args: argparse.Namespace) -> Any:
+    gui = PobEngine.connect_gui(wait=args.wait)
+    try:
+        return gui.open_build(xml=_read_build_arg(args.build), name=args.name,
+                              discard_unsaved=args.discard_unsaved, wait=max(args.wait, 60.0))
+    finally:
+        gui.close()
+
+
 def cmd_compare_list(args: argparse.Namespace) -> Any:
     gui = PobEngine.connect_gui()
     try:
@@ -312,6 +321,13 @@ def build_parser() -> argparse.ArgumentParser:
     # Running PoB window (via the PoB2AI bridge)
     p = sub.add_parser("gui-info", help="check the connection to a running PoB window")
     p.set_defaults(func=cmd_gui_info)
+
+    p = sub.add_parser("gui-open", help="open a build in the PoB window (replaces the open build)")
+    with_build(p)
+    p.add_argument("--name", help="build name shown in PoB")
+    p.add_argument("--discard-unsaved", action="store_true", help="replace the open build even with unsaved changes")
+    p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for the PoB window to respond")
+    p.set_defaults(func=cmd_gui_open)
 
     p = sub.add_parser("compare-list", help="comparison builds in the PoB window's Compare tab")
     p.set_defaults(func=cmd_compare_list)

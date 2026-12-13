@@ -29,8 +29,9 @@ Ruby Ring
 +30% to Fire Resistance"""
 
 
-@unittest.skipUnless(LUAJIT, "no PoB-compatible LuaJIT; run `python -m pob2ai setup`")
-class GuiBridgeTest(unittest.TestCase):
+class HarnessTestCase(unittest.TestCase):
+    """Starts tests/bridge_harness.lua (the bridge inside a headless PoB) once per test class."""
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -55,6 +56,9 @@ class GuiBridgeTest(unittest.TestCase):
         cls.proc.stdout.close()
         cls.tmp.cleanup()
 
+
+@unittest.skipUnless(LUAJIT, "no PoB-compatible LuaJIT; run `python -m pob2ai setup`")
+class GuiBridgeTest(HarnessTestCase):
     def tearDown(self):
         self.gui.compare_clear()
 
@@ -173,6 +177,26 @@ class GuiBridgeTest(unittest.TestCase):
         second.close()
         self.assertTrue(self.gui.running)
         self.assertIn("class", self.gui.summary())
+
+
+@unittest.skipUnless(LUAJIT, "no PoB-compatible LuaJIT; run `python -m pob2ai setup`")
+class GuiOpenBuildTest(HarnessTestCase):
+    """open_build replaces the window's build, so it gets a harness of its own."""
+
+    def test_open_build_in_window(self):
+        with PobEngine() as headless:
+            headless.new_build("Witch", level=60)
+            witch_xml = headless.export_xml()
+        # The harness build was imported, which PoB counts as unsaved: not replaced without discard_unsaved
+        with self.assertRaises(PobEngineError) as ctx:
+            self.gui.open_build(xml=witch_xml, wait=5)
+        self.assertIn("unsaved changes", str(ctx.exception))
+        self.assertEqual(self.gui.summary()["class"], "Druid")
+        summary = self.gui.open_build(xml=witch_xml, name="witch test", discard_unsaved=True, wait=30)
+        self.assertEqual((summary["class"], summary["level"]), ("Witch", 60))
+        self.assertGreater(self.gui.stats(["Life"])["Life"], 0)
+        summary = self.gui.open_build(path=FIXTURE, discard_unsaved=True, wait=30)
+        self.assertEqual((summary["class"], summary["level"]), ("Druid", 26))
 
 
 if __name__ == "__main__":

@@ -36,7 +36,13 @@ io.stdout:flush()
 
 local socket = require("socket")
 local stopAt = os.time() + 600
+local nextMainFrame = 0
 while os.time() < stopAt do
+	-- Like the window: PoB's own frame (mode switches, recalculation), then the bridge
+	if socket.gettime() >= nextMainFrame then
+		runCallback("OnFrame")
+		nextMainFrame = socket.gettime() + 0.05
+	end
 	bridge:OnFrame()
 	socket.sleep(0.002)
 end
