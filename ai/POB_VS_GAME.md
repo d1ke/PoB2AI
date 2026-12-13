@@ -39,6 +39,32 @@ comparison is made**, including the ones that matched. Note the date, the eviden
 | Fast Strikes | 485 | 492 | 574 | 581 |
 | Final Strike | 289 | 281 | 341 | 332 |
 
+### Ratios between variants depend on the enemy too
+*2026-12-13, Druid/Shaman level 29, Shred, compared with Life Leech I + Crescendo I.*
+
+- The enemy setting changes the order of the variants, not only the size of the numbers. Changes in combined DPS:
+
+| Variant | Pinnacle (PoB default) | Standard Boss | No boss |
+|---|---|---|---|
+| Fire Attunement + Elemental Penetration | +61% | +28% | +20% |
+| Ambrosia I + Elemental Penetration | +64% | +27% | +18% |
+| Fire Attunement instead of Crescendo | +26% | +15% | +20% |
+| Ambrosia I instead of Crescendo | +27% | +14% | +18% |
+| Elemental Penetration instead of Crescendo | +21% | +7% | 0% |
+
+- **Penetration:**
+  - PoB gives normal enemies of this level 0% elemental resistance, so penetration is worth nothing against them.
+  - A Standard Boss at level 29 has 30% resistance (effective multiplier 0.7).
+  - Pinnacle bosses have far more.
+- **Ambrosia and Fire Attunement swap places** between the pinnacle and the normal enemy.
+- **Agreement with the game:** with the right enemy, PoB gave Fire Attunement in place of Crescendo +17–20%,
+  and the game showed +18%.
+- **Rule:**
+  - Before ranking or proposing, set the enemy the player actually fights: no boss for clearing the
+    campaign, Standard Boss for act bosses.
+  - Show both when the choice involves penetration or resistance.
+  - Compare tab proposals made with the wrong enemy are wrong in order as well as in size.
+
 ### The in-game skill window ignores the enemy
 *2026-12-13.*
 
