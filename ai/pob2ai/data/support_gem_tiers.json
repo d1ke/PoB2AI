@@ -516,6 +516,19 @@
   "cutRule": {
     "uncutGem": "Uncut Support Gem (Level N)",
     "gives": "tiers I..N",
-    "confirmed": "by the user, 2026-12-13 (greyed tiers III-V were above the level of the gem used)"
+    "confirmed": "by the user, 2026-12-13 (greyed tiers III-V were above the level of the gem used)",
+    "note": "The first character in a league only gets the uncut support gems that drop at its level: the user could not use tier 3-4 supports on their first character at level 26-29 (2026-12-13). Later characters in the league can use any tier (higher-level uncut gems from earlier characters or trade), per the user."
+  },
+  "dropLevel": {
+    "meaning": "lowest area level at which an Uncut Support Gem of each level drops (level N gives tiers I..N)",
+    "levels": {
+      "1": 4,
+      "2": 16,
+      "3": 33,
+      "4": 45,
+      "5": 55
+    },
+    "source": "poe2wiki.net/wiki/Uncut_Support_Gem drop table (area level breakpoints), checked 2026-12-13; same tier levels (16/33/45/55) in poe2db as quoted by outputlag.com's 1.0 support gem guide",
+    "rule": "first character in a league: plan supports up to the highest level dropping at the character's level (area level ~ character level in the campaign); later characters: any tier"
   }
 }

@@ -2,7 +2,7 @@ import re
 import unittest
 from pathlib import Path
 
-from pob2ai.gamedata import support_gem_tier, support_gem_tiers
+from pob2ai.gamedata import max_uncut_tier_for_level, support_gem_tier, support_gem_tiers
 
 GEMS_LUA = Path(__file__).resolve().parents[2] / "src" / "Data" / "Gems.lua"
 
@@ -17,6 +17,12 @@ class SupportTierTest(unittest.TestCase):
         self.assertEqual(support_gem_tier("Life Leech I"), 2)
         self.assertEqual(support_gem_tier("Life Leech III"), 5)
         self.assertIsNone(support_gem_tier("Bleed III"))  # not in the cutting window
+
+    def test_tier_by_character_level(self):
+        # Uncut support gems of level 2/3/4/5 drop from area level 16/33/45/55
+        for level, tier in [(1, 1), (15, 1), (16, 2), (26, 2), (29, 2), (32, 2), (33, 3), (44, 3), (45, 4), (55, 5), (90, 5)]:
+            with self.subTest(level=level):
+                self.assertEqual(max_uncut_tier_for_level(level), tier)
 
     def test_names_exist_in_pob(self):
         """Every recorded name (after renames) is a gem in PoB's data, so lookups can match."""

@@ -275,6 +275,12 @@ def cmd_advise_uniques(args: argparse.Namespace) -> Any:
     return out
 
 
+def _max_tier(value: str) -> int | str | None:
+    if value == "any":
+        return None
+    return value if value == "level" else int(value)
+
+
 def cmd_advise_supports(args: argparse.Namespace) -> Any:
     from .advisor import rank_supports
 
@@ -501,7 +507,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--metric", default="CombinedDPS")
     p.add_argument("--top", type=int, default=15)
     p.add_argument("--no-lineage", action="store_true", help="skip lineage supports")
-    p.add_argument("--max-tier", type=int, help="only supports cuttable up to this uncut gem tier (e.g. 2)")
+    p.add_argument("--max-tier", type=_max_tier, default="level",
+                   help="only supports cuttable up to this uncut gem tier: a number, 'level' (default: what drops "
+                        "at the build's character level - the first character in a league) or 'any'; later characters "
+                        "in a league can use any tier: --max-tier 5")
     p.add_argument("--no-prices", action="store_true", help="skip poe.ninja (prices of lineage gems)")
     p.add_argument("--league")
     p.set_defaults(func=cmd_advise_supports)

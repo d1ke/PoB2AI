@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Iterable
 
 from .engine import PobEngine
-from .gamedata import support_gem_tier, uncut_support_gem_name
+from .gamedata import max_uncut_tier_for_level, support_gem_tier, uncut_support_gem_name
 
 if TYPE_CHECKING:
     from .market import Market
@@ -173,6 +173,16 @@ def summarize_rows(rows: list[dict], base: dict[str, Any], metric: str, top: int
     return lines
 
 
+BY_LEVEL = "level"
+
+
+def resolve_max_uncut_tier(pob: PobEngine, max_uncut_tier: int | str | None) -> int | None:
+    """max_uncut_tier as an int (or None = no limit); "level" = what drops at the build's character level."""
+    if max_uncut_tier == BY_LEVEL:
+        return max_uncut_tier_for_level(int(pob.summary().get("level") or 1))
+    return max_uncut_tier
+
+
 def rank_supports(
     pob: PobEngine,
     group: int | None = None,
@@ -180,13 +190,15 @@ def rank_supports(
     fields: list[str] | None = None,
     include_lineage: bool = True,
     market: "Market | None" = None,
-    max_uncut_tier: int | None = None,
+    max_uncut_tier: int | str | None = BY_LEVEL,
 ) -> dict:
     """Support gems for a skill group, one row per gem, best first.
 
-    max_uncut_tier: keep only supports cuttable from uncut support gems up to this tier (I-V; any tier can be
-    bought as an uncut gem of that level, so use it for budget or availability limits); gems not in the cutting
-    window (lineage, Bleed...) are dropped then. Without it every row carries uncutTier for the caller to judge.
+    max_uncut_tier: keep only supports cuttable from uncut support gems up to this tier (I-V); gems not in the
+    cutting window (lineage, Bleed...) are dropped then. Default "level": the tier that drops at the build's
+    character level (gamedata.max_uncut_tier_for_level: tier 3 from area 33, 4 from 45, 5 from 55) - right for the
+    first character in a league; pass 5 for later characters, which can use any tier. None: no limit, every row
+    carries uncutTier for the caller to judge. The result's maxUncutTier says what was used.
 
     Row: gem, family, tier, uncutTier (uncut support gem tier it is cut from, None = not recorded yet,
     see gamedata.support_gem_tiers()), lineage, bestReplace {replaces, delta} (swap with the support it beats most),
@@ -196,6 +208,7 @@ def rank_supports(
     fields = fields or ["CombinedDPS", "Life", "TotalEHP"]
     if metric not in fields:
         fields = [metric, *fields]
+    max_uncut_tier = resolve_max_uncut_tier(pob, max_uncut_tier)
     raw = pob.rank_supports(group=group, fields=fields, include_lineage=include_lineage)
     by_gem: dict[str, dict] = {}
     for row in raw["rows"]:
@@ -226,7 +239,8 @@ def rank_supports(
             entry["price"] = price.to_dict() if price else None
         rows.append(entry)
     rows.sort(key=lambda r: (r["replaceGain"] if r["replaceGain"] is not None else r["gain"]), reverse=True)
-    return {"skill": raw["skill"], "group": raw["group"], "base": raw["base"], "current": raw["current"], "rows": rows}
+    return {"skill": raw["skill"], "group": raw["group"], "base": raw["base"], "current": raw["current"],
+            "maxUncutTier": max_uncut_tier, "rows": rows}
 
 
 def rank_affixes(
@@ -253,18 +267,20 @@ def best_support_set(
     group: int | None = None,
     metric: str = "CombinedDPS",
     max_swaps: int | None = None,
-    max_uncut_tier: int | None = 5,
+    max_uncut_tier: int | str | None = BY_LEVEL,
     market: "Market | None" = None,
     min_gain: float = 0.0,
 ) -> dict:
     """Greedy support plan for a skill group: repeatedly swap a current support for the best replacement
     (re-evaluated after each swap, so interactions count) until nothing gains more than min_gain.
 
-    Only supports cuttable up to max_uncut_tier are considered (None: any gem PoB knows, including ones not in
-    the cutting window); supports already chosen are never swapped out again. Runs on a copy: the build is
+    Only supports cuttable up to max_uncut_tier are considered (default "level": what drops at the build's
+    character level, for the first character in a league; 5 for later characters; None: any gem PoB knows,
+    including ones not in the cutting window); supports already chosen are never swapped out again. Runs on a copy: the build is
     restored afterwards. Returns base and final stats, swaps [{replaces, gem, tier, gain, price}], total price
     (divine, with a market; None if any gem is unpriced) and `changes` for propose_to_gui.
     """
+    max_uncut_tier = resolve_max_uncut_tier(pob, max_uncut_tier)
     original = pob.export_xml()
     swaps: list[dict] = []
     chosen: set[str] = set()

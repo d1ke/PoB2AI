@@ -251,7 +251,13 @@ class RealBuildTest(unittest.TestCase):
             # One support per family: a gem of a family already in the group only replaces that gem
             if row.get("family") in families:
                 self.assertEqual((row["action"], row["index"]), ("replace", families[row["family"]]), row["gem"])
-        ranked = rank_supports(self.pob)
+        # By default only tiers that drop at the character's level (Druid 26: uncut support gems up to level 2)
+        by_level = rank_supports(self.pob)
+        self.assertEqual(by_level["maxUncutTier"], 2)
+        self.assertTrue(by_level["rows"])
+        self.assertTrue(all(r["uncutTier"] is not None and r["uncutTier"] <= 2 for r in by_level["rows"]))
+        ranked = rank_supports(self.pob, max_uncut_tier=None)
+        self.assertIsNone(ranked["maxUncutTier"])
         gains = [r["replaceGain"] for r in ranked["rows"] if r["replaceGain"] is not None]
         self.assertEqual(gains, sorted(gains, reverse=True))
         bleed = next(r for r in ranked["rows"] if r["gem"] == "Bleed III")

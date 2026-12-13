@@ -39,7 +39,16 @@ def support_gem_tier(pob_name: str) -> int | None:
 def uncut_support_gem_name(tier: int) -> str:
     """Market name of the cheapest uncut support gem that can be cut into a tier `tier` support.
 
-    An Uncut Support Gem of level N gives tiers I..N (confirmed in game, see support_gem_tiers.json cutRule);
-    levels 1-5 are traded on the currency exchange.
+    An Uncut Support Gem of level N gives tiers I..N (confirmed in game, see support_gem_tiers.json cutRule).
     """
     return f"Uncut Support Gem (Level {tier})"
+
+
+def max_uncut_tier_for_level(level: int) -> int:
+    """Highest uncut support gem level (= support tier) that drops in areas of this level (support_gem_tiers.json
+    dropLevel: tier 2 from area 16, 3 from 33, 4 from 45, 5 from 55). In the campaign area level ~ character level.
+    This limit is for the first character in a league (the user could not use tier 3-4 supports on it at level
+    26-29); later characters in the league can use any tier."""
+    levels = support_gem_tiers()["dropLevel"]["levels"]
+    tiers = [int(tier) for tier, area in levels.items() if area <= level]
+    return max(tiers) if tiers else 1
