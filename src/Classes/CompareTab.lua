@@ -3223,6 +3223,11 @@ function CompareTabClass:DrawSummary(vp, compareEntry)
 
 	local primaryName = self:GetShortBuildName(self.primaryBuild.buildName)
 	local compareName = compareEntry.label or "Compare Build"
+	-- A long build label would push the value columns far apart; it is already shown in full in the
+	-- "Compare with" selector above, so the column gets a short header instead
+	if DrawStringWidth(headerHeight, "VAR", compareName) > LAYOUT.summaryCol3Right - col2R - 16 then
+		compareName = "Compare"
+	end
 	local primaryNameW = DrawStringWidth(headerHeight, "VAR", primaryName)
 	local compareNameW = DrawStringWidth(headerHeight, "VAR", compareName)
 
