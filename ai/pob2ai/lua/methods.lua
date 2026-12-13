@@ -984,6 +984,16 @@ function methods.mod_support(params)
 	return report
 end
 
+-- Ask the PoB window to save a screenshot (SimpleGraphic writes it at the end of the frame to
+-- runtime/SimpleGraphic/Screenshots/<date>.jpg). GUI only; lets agents check how the UI looks.
+function methods.screenshot()
+	if ctx.mode ~= "gui" then
+		error("screenshots need the Path of Building window")
+	end
+	TakeScreenshot()
+	return { requested = true }
+end
+
 -- ---------------------------------------------------------------------------
 -- Compare tab: how agents show suggestions in the GUI
 -- ---------------------------------------------------------------------------
@@ -1086,9 +1096,9 @@ local guiAllowed = {
 	info = true, summary = true, stats = true, export_build = true, what_if = true,
 	search_uniques = true, find_nodes = true, get_config = true, rank_supports = true, affix_values = true,
 	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true,
-	open_build = true,
+	open_build = true, screenshot = true,
 }
-local noBuildNeeded = { info = true, shutdown = true, open_build = true, mod_support = true }
+local noBuildNeeded = { info = true, shutdown = true, open_build = true, screenshot = true, mod_support = true }
 
 local function dispatch(req)
 	if type(req) ~= "table" then

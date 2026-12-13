@@ -1,6 +1,6 @@
 {
   "source": "In-game support gem cutting window (Uncut Support Gem), Path of Exile 2 1.0, screenshots from the user, 2026-12-13 (batch 1: 5 images; batch 2: 14 images, saved under ai/local/screenshots/support_gems_2026-12-13/batch2/)",
-  "meaning": "Sections of the window: a support gem is listed under the tier (I, II, ...) of uncut support gem it can be cut from. The game shows several sections; which uncut gem level unlocks which tier is not recorded yet.",
+  "meaning": "A support gem is listed under the tier (I-V) it belongs to. An Uncut Support Gem of level N can be cut into supports of tiers I..N; higher tiers are greyed out with a '!' in the window. Uncut Support Gems of levels 1-5 are traded on the currency exchange.",
   "complete": true,
   "notes": [
     "Tiers I-V as shown in the cutting window; the list ends after tier V ('Wind Blades').",
@@ -510,15 +510,12 @@
       "Wind Blades"
     ]
   },
-  "userUnlockedTiers": {
-    "tiers": [
-      1,
-      2
-    ],
-    "date": "2026-12-13",
-    "how": "tiers III-V are greyed out with a '!' marker in the user's cutting window"
-  },
   "notInPob": [
     "Break Posture"
-  ]
+  ],
+  "cutRule": {
+    "uncutGem": "Uncut Support Gem (Level N)",
+    "gives": "tiers I..N",
+    "confirmed": "by the user, 2026-12-13 (greyed tiers III-V were above the level of the gem used)"
+  }
 }

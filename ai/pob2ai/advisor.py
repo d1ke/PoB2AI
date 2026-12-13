@@ -184,9 +184,9 @@ def rank_supports(
 ) -> dict:
     """Support gems for a skill group, one row per gem, best first.
 
-    max_uncut_tier: keep only supports cuttable from uncut support gems up to this tier (e.g. the user's
-    unlocked tier, gamedata.user_unlocked_tier()); gems not in the cutting window (lineage, Bleed...) are
-    dropped then. Without it every row carries uncutTier for the caller to judge.
+    max_uncut_tier: keep only supports cuttable from uncut support gems up to this tier (I-V; any tier can be
+    bought as an uncut gem of that level, so use it for budget or availability limits); gems not in the cutting
+    window (lineage, Bleed...) are dropped then. Without it every row carries uncutTier for the caller to judge.
 
     Row: gem, family, tier, uncutTier (uncut support gem tier it is cut from, None = not recorded yet,
     see gamedata.support_gem_tiers()), lineage, bestReplace {replaces, delta} (swap with the support it beats most),
@@ -221,9 +221,9 @@ def rank_supports(
             price = market.currency_price(entry["gem"])
             entry["price"] = price.to_dict() if price else None
         elif market is not None and entry["uncutTier"]:
-            # Regular supports are cut from uncut support gems (tier N assumed from Level N)
+            # Regular supports are cut from an uncut support gem of their tier's level
             price = market.currency_price(uncut_support_gem_name(entry["uncutTier"]))
-            entry["price"] = dict(price.to_dict(), assumed=True) if price else None
+            entry["price"] = price.to_dict() if price else None
         rows.append(entry)
     rows.sort(key=lambda r: (r["replaceGain"] if r["replaceGain"] is not None else r["gain"]), reverse=True)
     return {"skill": raw["skill"], "group": raw["group"], "base": raw["base"], "current": raw["current"], "rows": rows}
@@ -246,3 +246,61 @@ def rank_affixes(
     result["rows"].sort(key=lambda r: r["delta"].get(metric, 0), reverse=True)
     result["metric"] = metric
     return result
+
+
+def best_support_set(
+    pob: PobEngine,
+    group: int | None = None,
+    metric: str = "CombinedDPS",
+    max_swaps: int | None = None,
+    max_uncut_tier: int | None = 5,
+    market: "Market | None" = None,
+    min_gain: float = 0.0,
+) -> dict:
+    """Greedy support plan for a skill group: repeatedly swap a current support for the best replacement
+    (re-evaluated after each swap, so interactions count) until nothing gains more than min_gain.
+
+    Only supports cuttable up to max_uncut_tier are considered (None: any gem PoB knows, including ones not in
+    the cutting window); supports already chosen are never swapped out again. Runs on a copy: the build is
+    restored afterwards. Returns base and final stats, swaps [{replaces, gem, tier, gain, price}], total price
+    (divine, with a market; None if any gem is unpriced) and `changes` for propose_to_gui.
+    """
+    original = pob.export_xml()
+    swaps: list[dict] = []
+    chosen: set[str] = set()
+    try:
+        base = pob.rank_supports(group=group, fields=[metric], mode="replace")["base"]
+        while max_swaps is None or len(swaps) < max_swaps:
+            raw = pob.rank_supports(group=group, fields=[metric], mode="replace")
+            best = None
+            for row in raw["rows"]:
+                tier = support_gem_tier(row["gem"])
+                if max_uncut_tier is not None and (tier is None or tier > max_uncut_tier):
+                    continue
+                if row.get("replaces") in chosen:
+                    continue
+                gain = row["delta"].get(metric, 0)
+                if gain > min_gain and (best is None or gain > best[0]):
+                    best = (gain, row, tier)
+            if best is None:
+                break
+            gain, row, tier = best
+            pob.replace_gem(row["gem"], group=group, replaces=row["replaces"])
+            chosen.add(row["gem"])
+            price = None
+            if market is not None and tier:
+                p = market.currency_price(uncut_support_gem_name(tier))
+                price = p.divine if p else None
+            swaps.append({"replaces": row["replaces"], "gem": row["gem"], "tier": tier, "gain": gain, "price": price})
+        final = pob.stats([metric, "TotalEHP", "Life"])
+    finally:
+        pob.load_build(xml=original)
+    total = None
+    if market is not None:
+        prices = [s["price"] for s in swaps]
+        total = None if any(p is None for p in prices) else sum(prices)
+    return {
+        "metric": metric, "base": base, "final": final, "swaps": swaps, "price": total,
+        "changes": [{"gem": {"name": s["gem"], "replaces": s["replaces"], **({"group": group} if group else {})}}
+                    for s in swaps],
+    }

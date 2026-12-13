@@ -36,16 +36,10 @@ def support_gem_tier(pob_name: str) -> int | None:
     return _tier_by_pob_name().get(pob_name.lower())
 
 
-def user_unlocked_tier() -> int | None:
-    """Highest uncut support gem tier the user could cut when the table was recorded (None if unknown)."""
-    unlocked = support_gem_tiers().get("userUnlockedTiers", {}).get("tiers") or []
-    return max(unlocked) if unlocked else None
-
-
 def uncut_support_gem_name(tier: int) -> str:
-    """Market name of the uncut support gem assumed to give tier `tier` supports (tier N <- Level N).
+    """Market name of the cheapest uncut support gem that can be cut into a tier `tier` support.
 
-    Assumption: the cutting window's tiers I-V match "Uncut Support Gem (Level 1-5)" sold on the exchange
-    (poe.ninja lists exactly levels 1-5). Not confirmed in game yet.
+    An Uncut Support Gem of level N gives tiers I..N (confirmed in game, see support_gem_tiers.json cutRule);
+    levels 1-5 are traded on the currency exchange.
     """
     return f"Uncut Support Gem (Level {tier})"

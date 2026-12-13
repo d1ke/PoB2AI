@@ -157,6 +157,14 @@ def cmd_gui_open(args: argparse.Namespace) -> Any:
         gui.close()
 
 
+def cmd_gui_screenshot(args: argparse.Namespace) -> Any:
+    gui = PobEngine.connect_gui(wait=args.wait)
+    try:
+        return {"path": str(gui.screenshot())}
+    finally:
+        gui.close()
+
+
 def cmd_compare_list(args: argparse.Namespace) -> Any:
     gui = PobEngine.connect_gui()
     try:
@@ -409,6 +417,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for the PoB window to respond")
     p.set_defaults(func=cmd_gui_open)
 
+    p = sub.add_parser("gui-screenshot", help="save a screenshot of the PoB window and print its path")
+    p.add_argument("--wait", type=float, default=0.0)
+    p.set_defaults(func=cmd_gui_screenshot)
+
     p = sub.add_parser("compare-list", help="comparison builds in the PoB window's Compare tab")
     p.set_defaults(func=cmd_compare_list)
 
@@ -416,7 +428,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_compare_clear)
 
     p = sub.add_parser("propose", help="show a modified copy of the open build in PoB's Compare tab")
-    p.add_argument("--comment", help="short description in the user's language; the label becomes "
+    p.add_argument("--comment", help="short description in English (PoB fonts are ASCII-only); the label becomes "
                                      "'AI [price] +X%% DPS; +Y%% EHP; <comment>' with DPS/EHP computed")
     p.add_argument("--price", type=float, help="cost of the change in divine (0 = nothing to buy; omit if unknown)")
     p.add_argument("--label", help="use this label as is instead of the standard one")
@@ -429,14 +441,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     p.add_argument("--expect-class", help="only propose if the open build has this class (e.g. Druid)")
     p.add_argument("--expect-level", type=int, help="only propose if the open build has this level")
-    p.add_argument("--lang", default="ru", help="language of fixed words in labels (ru, en)")
+    p.add_argument("--lang", default="en", help="language of fixed words in labels")
     p.add_argument("--league")
     with_fields(p)
     p.set_defaults(func=cmd_propose)
 
     p = sub.add_parser("propose-batch", help="several proposals from a JSON list of {label, changes}")
     p.add_argument("file", help="JSON list of {comment, price?, changes} (standard label) or {label, changes}")
-    p.add_argument("--lang", default="ru", help="language of fixed words in labels (ru, en)")
+    p.add_argument("--lang", default="en", help="language of fixed words in labels")
     p.add_argument("--league")
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     p.add_argument("--show-last", action="store_true", help="switch the window to Compare on the last proposal")

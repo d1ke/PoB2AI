@@ -63,9 +63,12 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   (`propose_to_gui` / `python -m pob2ai propose`). Агент может удалять только свои сравнения (метки `AI …`).
   **Формат метки (единый для всех агентов):** `AI [цена] +X% DPS; +Y% EHP; комментарий` — передавай `comment`
   и `price` (divine; 0 — бесплатно, `None` — цена неизвестна, «?»), а DPS/EHP (CombinedDPS, TotalEHP, % к открытому
-  билду) посчитает движок (`proposals.py`). Комментарий — коротко и **на языке, на котором пользователь общается
-  с агентом** (сейчас русский). В `propose-batch` варианты — `{comment, price, changes}`. Готовую метку (`label`)
-  — только если стандарт не подходит.
+  билду) посчитает движок (`proposals.py`). Комментарий — коротко и **по-английски**: растровые шрифты PoB
+  (`runtime/SimpleGraphic/Fonts/*.tgf`) содержат только ASCII (коды 0–127), кириллица и прочее рисуются мусором;
+  `check_ascii` отклоняет такие метки. С пользователем при этом общаемся на его языке (сейчас русский).
+  В `propose-batch` варианты — `{comment, price, changes}`. Готовую метку (`label`) — только если стандарт не подходит.
+  **Проверка глазами:** `gui.screenshot()` / CLI `gui-screenshot` — окно само сохраняет снимок
+  (`TakeScreenshot` → `runtime/SimpleGraphic/Screenshots/*.jpg`), путь можно открыть Read'ом.
   Исключение — `open_build` (`gui.open_build(path=…)`, CLI `gui-open`): агент может открыть билд в окне сам,
   когда это нужно для задачи (просьба пользователя не требуется). Отказывает, если в окне несохранённые
   изменения (импортированный билд PoB тоже считает несохранённым); `discard_unsaved` — только с явного согласия. Перезапуск окна: запустить exe (см. ниже),
@@ -122,11 +125,14 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
 - `ai/pob2ai/data/*.json` + `gamedata.py` — **игровые факты, которых нет в данных PoB**, записанные со скриншотов
   пользователя. `support_gem_tiers.json`: из какого тира Uncut Support Gem огранивается саппорт — тиры I–V,
   486 гемов (окно огранки PoE2 1.0); `pobNames` — переименования («Break Endurance» = PoB «Armour Break»),
-  `notInPob` — гемы, которых нет в данных PoB («Break Posture»), `userUnlockedTiers` — тиры, доступные
-  пользователю (на 2026-12-13: I–II). **Многих саппортов из данных PoB в окне огранки нет** (Lineage-гемы,
+  `notInPob` — гемы, которых нет в данных PoB («Break Posture»), `cutRule` — **Uncut Support Gem уровня N
+  огранивается в саппорты тиров I…N** (подтверждено пользователем; камни 1–5 уровня продаются на бирже за 1–4 ex,
+  так что доступен любой тир). **Многих саппортов из данных PoB в окне огранки нет** (Lineage-гемы,
   Bleed I–IV, Poison I–III, Daze, Ferocity…) — их доступность не подтверждена, не советуй их как обычные.
-  `gamedata.support_gem_tier(name)` / `user_unlocked_tier()`; советуя пользователю, вызывай
-  `advisor.rank_supports(..., max_uncut_tier=user_unlocked_tier())` (CLI `advise-supports --max-tier 2`).
+  `gamedata.support_gem_tier(name)`, `uncut_support_gem_name(tier)` (цена гема = цена камня его тира);
+  `advisor.rank_supports(..., max_uncut_tier=5, market=)` — по одной замене, `advisor.best_support_set(pob,
+  max_uncut_tier=5, market=)` — жадный подбор на все слоты группы (пересчёт после каждой замены, на копии билда,
+  возвращает `changes` для предложений). CLI `advise-supports --max-tier N`.
   Оригиналы скриншотов — `ai/local/screenshots/` (если приложение сохранило файлы картинок). Скриншоты сами по себе в чат
   приходят без файлов — записывай их содержимое в эти JSON, с источником, датой и пометками о полноте.
 - Конфиг: `get_config` / `set_config` (`resistancePenalty`, `enemyLevel`, условия). Импортированные билды часто

@@ -313,6 +313,28 @@ class RealBuildTest(unittest.TestCase):
         self.assertEqual(greater["eligible"], 0)
         self.assertIn("minimum modifier level 35", greater["warning"])
 
+    def test_best_support_set(self):
+        from pob2ai.advisor import best_support_set
+        from pob2ai.gamedata import support_gem_tier
+
+        before = [g["name"] for g in self.pob.summary()["socketGroups"][0]["gems"]]
+        plan = best_support_set(self.pob, max_uncut_tier=2)
+        self.assertTrue(plan["swaps"])
+        self.assertLessEqual(len(plan["swaps"]), 2)  # Shred has two supports to replace
+        for swap in plan["swaps"]:
+            self.assertGreater(swap["gain"], 0)
+            self.assertLessEqual(support_gem_tier(swap["gem"]), 2)
+        self.assertGreater(plan["final"]["CombinedDPS"], plan["base"]["CombinedDPS"])
+        # The search ran on a copy: the build is unchanged, and the changes reproduce the final result
+        self.assertEqual([g["name"] for g in self.pob.summary()["socketGroups"][0]["gems"]], before)
+        for change in plan["changes"]:
+            self.pob.apply_change(change)
+        self.assertAlmostEqual(self.pob.stats(["CombinedDPS"])["CombinedDPS"], plan["final"]["CombinedDPS"], places=6)
+
+    def test_screenshot_needs_window(self):
+        with self.assertRaises(PobEngineError):
+            self.pob.call("screenshot")
+
     def test_compare_in_headless(self):
         # Compare entries work in headless engines too (used by tests and offline reports)
         xml = self.pob.export_xml()

@@ -486,11 +486,29 @@ class PobEngine:
                 raise PobEngineError(f"the open build does not match {expect}: {mismatch}")
             time.sleep(poll)
 
+    def screenshot(self, timeout: float = 15.0) -> Path:
+        """Screenshot of the PoB window (GUI connections only); returns the saved image path."""
+        folder = paths.repo_root() / "runtime" / "SimpleGraphic" / "Screenshots"
+        before = set(folder.glob("*")) if folder.is_dir() else set()
+        self.call("screenshot")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            new = [p for p in (folder.glob("*") if folder.is_dir() else []) if p not in before]
+            if new:
+                path = max(new, key=lambda p: p.stat().st_mtime)
+                time.sleep(0.3)  # let the writer finish
+                return path
+            time.sleep(0.2)
+        raise PobEngineError(f"no screenshot appeared in {folder} within {timeout}s")
+
     # -- Compare tab (how suggestions are shown in the GUI) ----------------
 
     def compare_add(self, xml: str, label: str, show: bool = False, fields: Iterable[str] | str | None = None) -> dict:
-        """Add a build to the Compare tab as "AI: <label>". Returns index, base/stats/delta vs the open build."""
-        return self.call("compare_add", xml=xml, label=label, show=show, **_fields_param(fields))
+        """Add a build to the Compare tab as "AI: <label>". Returns index, base/stats/delta vs the open build.
+        The label must be ASCII (PoB's fonts have no other glyphs)."""
+        from .proposals import check_ascii
+
+        return self.call("compare_add", xml=xml, label=check_ascii(label), show=show, **_fields_param(fields))
 
     def compare_list(self) -> list[dict]:
         return self.call("compare_list") or []
@@ -543,12 +561,12 @@ def propose_to_gui(
     comment: str | None = None,
     price: float | None = None,
     exalted_per_divine: float | None = None,
-    lang: str = "ru",
+    lang: str = "en",
 ) -> dict:
     """Copy the build open in the GUI, apply changes in a headless engine and add the result
     to the GUI's Compare tab. The user's open build is never modified.
 
-    Label: pass `comment` (in the user's language) and `price` (divine; 0 = nothing to buy, None = unknown)
+    Label: pass `comment` (English: PoB fonts are ASCII-only) and `price` (divine; 0 = nothing to buy, None = unknown)
     to get the standard "AI [price] +X% DPS; +Y% EHP; comment" label, with DPS/EHP computed by the engine
     (see proposals.py); or pass a ready `label` as is.
     """
