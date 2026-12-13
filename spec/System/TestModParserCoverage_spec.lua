@@ -44,6 +44,17 @@ describe("TestModParserCoverage", function()
 		{ "+1 to Trap Limit", { name = "ActiveTrapLimit", type = "BASE", value = 1 } },
 		{ "1% increased Chaos Damage over Time per 1% Capped Chaos Resistance", { name = "ChaosDamage", type = "INC", value = 1 }, { "PerStat", "stat", "ChaosResist" } },
 		{ "Invocation Spells have 20% increased Critical Damage Bonus", { name = "CritMultiplier", type = "INC", value = 20 }, { "Condition", "var", "InvocationSkill" } },
+		{ "Has +1 to Evasion Rating per 2 player levels", { name = "EvasionPerLevel", type = "BASE", value = 0.5 } },
+		{ "Has +2 to maximum Energy Shield per 2 player levels", { name = "EnergyShieldPerLevel", type = "BASE", value = 1 } },
+		{ "10% of Physical Damage prevented Recouped as Life", { name = "PhysicalDamageMitigatedLifeRecoup", type = "BASE", value = 10 } },
+		{ "Projectiles from Spells Chain +1 times", { name = "ChainCountMax", type = "BASE", value = 1, flags = bit.bor(ModFlag.Spell, ModFlag.Projectile) } },
+		{ "Convert 100% of Fire Damage with Mace Skills to Cold Damage", { name = "FireDamageConvertToCold", type = "BASE", value = 100, flags = ModFlag.Mace } },
+		{ "Hits ignore Physical Damage Reduction of Pinned Enemy Monsters", { name = "IgnoreEnemyPhysicalDamageReduction", type = "FLAG" }, { "ActorCondition", "var", "Pinned" } },
+		{ "Critical Hits with Spells apply 3 Stacks of Critical Weakness", { name = "ApplyCriticalWeakness", type = "FLAG" } },
+		{ "25% chance for Projectiles to Pierce Enemies within 3m distance of you", { name = "PierceChance", type = "BASE", value = 25 }, { "Condition", "var", "AtCloseRange" } },
+		{ "+1% to Maximum Resistances of each Elemental Damage Type you have been Hit with Recently", { name = "FireResistMax", type = "BASE", value = 1 }, { "Condition", "var", "HitByFireDamageRecently" } },
+		{ "+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour", { name = "Ward", type = "BASE", value = 2 }, { "PerStat", "stat", "EnergyShieldOnBody Armour" } },
+		{ "Deal 20% more Damage for 8 seconds when you are Hit by an Enemy when on Low Life", { name = "Damage", type = "MORE", value = 20 }, { "Condition", "var", "BeenHitRecently" } },
 	}
 	for _, case in ipairs(cases) do
 		it("parses '" .. case[1] .. "'", function()
@@ -78,6 +89,48 @@ describe("TestModParserCoverage", function()
 		build.configTab:BuildModList()
 		runCallback("OnFrame")
 		assert.are.near(basePierce + 1.5, build.calcsTab.mainOutput.PierceCount, 0.001)
+	end)
+
+	it("scales hand wrap defences with character level", function()
+		local item = new("Item"):Item([[Rarity: RARE
+Test Wraps
+Gauze Wraps
+Quality: 0
+Has +2 to Evasion Rating per 2 player levels
+Has +1 to maximum Energy Shield per 2 player levels]])
+		assert.are.equals(9 + 50, item:GetArmourDataValue("Evasion", 50))
+		assert.are.equals(6 + 25, item:GetArmourDataValue("EnergyShield", 50))
+		assert.are.equals(9 + 10, item:GetArmourDataValue("Evasion", 10))
+
+		build.characterLevelAutoMode = false
+		build.characterLevel = 50
+		runCallback("OnFrame")
+		local baseEvasion = build.calcsTab.mainOutput.Evasion
+		build.itemsTab:CreateDisplayItemFromRaw(item.raw)
+		build.itemsTab:AddDisplayItem()
+		runCallback("OnFrame")
+		assert.are.equals(baseEvasion + 9 + 50, build.calcsTab.mainOutput.Evasion)
+	end)
+
+	it("recoups prevented physical damage", function()
+		build.configTab.input.customMods = "+5000 to Armour"
+		build.configTab:BuildModList()
+		runCallback("OnFrame")
+		local baseRecoup = build.calcsTab.mainOutput.LifeRecoupRecoveryAvg or 0
+		build.configTab.input.customMods = "+5000 to Armour\n20% of Physical Damage prevented Recouped as Life"
+		build.configTab:BuildModList()
+		runCallback("OnFrame")
+		assert.is_true(build.calcsTab.mainOutput.LifeRecoupRecoveryAvg > baseRecoup)
+	end)
+
+	it("adds a chain to spell projectiles", function()
+		build.skillsTab:PasteSocketGroup("Spark 20/0  1")
+		runCallback("OnFrame")
+		local baseChain = build.calcsTab.mainOutput.ChainMax or 0
+		build.configTab.input.customMods = "Projectiles from Spells Chain +1 times"
+		build.configTab:BuildModList()
+		runCallback("OnFrame")
+		assert.are.equals(baseChain + 1, build.calcsTab.mainOutput.ChainMax)
 	end)
 
 	it("lowers spell mana cost with Mana Cost Efficiency of Spells", function()

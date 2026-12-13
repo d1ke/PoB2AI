@@ -1829,6 +1829,13 @@ function calcs.defence(env, actor)
 				modDB:ReplaceMod("EnergyShieldRecoup", "BASE", recoup, mod.source)
 			end
 		end
+		-- Physical damage prevented recouped as Life/Mana/Energy Shield
+		for _, recoupType in ipairs(recoupTypeList) do
+			local recoup = modDB:Sum("BASE", nil, "PhysicalDamageMitigated"..recoupType.."Recoup")
+			if recoup > 0 then
+				calcRecoup(output, breakdown, modDB, recoup, recoupType, "PhysicalDamageMitigated")
+			end
+		end
 		-- iterate over each damageType and add to base Life/Mana/Energy Shield Recoup
 		for _, recoupType in ipairs(recoupTypeList) do
 			for _, damageType in ipairs(dmgTypeList) do
@@ -3434,6 +3441,9 @@ function calcs.buildDefenceEstimations(env, actor)
 				if (output[damageType..recoupType.."Recoup"] or 0) > 0 and output[damageType.."RecoupableDamageTaken"] > 0 then
 					output["Total"..recoupType.."RecoupRecovery"] = output["Total"..recoupType.."RecoupRecovery"] + output[damageType..recoupType.."Recoup"] / 100 * output[damageType.."RecoupableDamageTaken"]
 				end
+			end
+			if (output["PhysicalDamageMitigated"..recoupType.."Recoup"] or 0) > 0 then
+				output["Total"..recoupType.."RecoupRecovery"] = output["Total"..recoupType.."RecoupRecovery"] + output["PhysicalDamageMitigated"..recoupType.."Recoup"] / 100 * totalPhysicalDamageMitigated
 			end
 			output["Total"..recoupType.."PseudoRecoup"] = (output["PhysicalDamageMitigated"..recoupType.."PseudoRecoup"] or 0) / 100 * totalPhysicalDamageMitigated
 			local PseudoRecoupDuration = (output["PhysicalDamageMitigated"..recoupType.."PseudoRecoupDuration"] or 4)
