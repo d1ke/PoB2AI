@@ -7,7 +7,7 @@
 --   partial     parsed, but part of the line was not understood (UI: "(Not supported in PoB yet)")
 --   unsupported not understood at all (UI: "(Not supported in PoB yet)")
 -- Lines that only parse together with the next line (multi-line mods) are combined the way
--- Item.lua / PassiveTree.lua do it.
+-- Item.lua / PassiveTree.lua do it. Data is walked in key order, so the output is stable between runs.
 --
 -- Usage (inside a running PoB, after HeadlessWrapper): dofile(".../mod_support.lua")(params)
 --   params.fresh       true: clear modLib.parseModCache first, so the report reflects the current
@@ -127,7 +127,7 @@ return function(params)
 	end
 
 	for _, setName in ipairs({ "Item", "Corruption", "Desecrated", "Jewel", "Flask", "Charm" }) do
-		for modId, mod in pairs(data.itemMods[setName]) do
+		for modId, mod in pairsSortByKey(data.itemMods[setName]) do
 			local cat = "affix:" .. setName
 			if setName == "Item" and not hasWeight(mod) then
 				cat = "affix:ItemNoWeight"
@@ -138,8 +138,8 @@ return function(params)
 		end
 	end
 	if include("affix:Runes") then
-		for runeName, slots in pairs(data.itemMods.Runes) do
-			for slot, mod in pairs(slots) do
+		for runeName, slots in pairsSortByKey(data.itemMods.Runes) do
+			for slot, mod in pairsSortByKey(slots) do
 				recordAffix("affix:Runes", mod, runeName .. " (" .. slot .. ")")
 			end
 		end
@@ -150,7 +150,7 @@ return function(params)
 	if include("unique") then
 		uniques = { total = 0, withIssues = 0 }
 		local seen = { }
-		for _, typeList in pairs(data.uniques) do
+		for _, typeList in pairsSortByKey(data.uniques) do
 			for _, raw in pairs(typeList) do
 				local item = new("Item"):Item(raw, "UNIQUE", true)
 				if item.base and not seen[item.name] then
@@ -177,7 +177,7 @@ return function(params)
 	-- Passive tree (latest version): re-run PassiveTree:ProcessStats on a copy so a fresh report sees
 	-- the current parser while the loaded tree stays untouched
 	local tree = main.tree[latestTreeVersion]
-	for _, node in pairs(tree.nodes) do
+	for _, node in pairsSortByKey(tree.nodes) do
 		if node.sd and #node.sd > 0 then
 			local cat = node.ascendancyName and "tree:ascendancy" or ("tree:" .. (node.type or "Normal"))
 			if include(cat) then

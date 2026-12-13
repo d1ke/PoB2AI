@@ -109,5 +109,5 @@ only hide the "Not supported" marker, so it is left for a decision upstream.
    (env as for headless PoB). Compare old and new cache entries: no line that parsed before may change.
 5. Add spec cases (`spec/System/TestModParserCoverage_spec.lua`). Without busted, run specs with the pure-Lua
    shim `ai/tests/minibusted.lua` on this commit and on the base commit and compare the failure sets
-   (on 3abb84c9 the shim passes 1145 cases and fails 33, mostly tests that need spy/stub or timing).
+   (on 3abb84c9 the shim passes 1146 cases and fails 32, mostly tests that need spy/stub or timing; this branch: 1169 / 32, same failures).
 6. Commit `ModParser.lua`, `ModCache.lua` and the spec together; CI checks that the cache matches.
