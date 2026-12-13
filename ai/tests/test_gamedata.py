@@ -24,6 +24,13 @@ class SupportTierTest(unittest.TestCase):
             with self.subTest(level=level):
                 self.assertEqual(max_uncut_tier_for_level(level), tier)
 
+    def test_granted_skill_sockets(self):
+        from pob2ai.gamedata import granted_skill_sockets, min_item_level_for_sockets
+
+        # Shred on an item level 26 talisman is skill level 8: two sockets until a level 10 skill
+        self.assertEqual([granted_skill_sockets(lv) for lv in (1, 8, 9, 10, 14, 15, 19, 20)], [2, 2, 2, 3, 3, 4, 4, 5])
+        self.assertEqual([min_item_level_for_sockets(n) for n in (2, 3, 4, 5)], [1, 36, 62, 80])
+
     def test_names_exist_in_pob(self):
         """Every recorded name (after renames) is a gem in PoB's data, so lookups can match."""
         data = support_gem_tiers()

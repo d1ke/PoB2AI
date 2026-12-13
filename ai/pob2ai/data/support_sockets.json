@@ -1,0 +1,23 @@
+{
+  "source": "poe2wiki pages Jeweller's_Orb, Lesser/Greater/Perfect_Jeweller's_Orb, Gem_socket and Perfect_Flux, read 2026-12-13 (the wiki is still being updated for 1.0); the user's in-game checks are marked as such",
+  "skillGems": {
+    "sockets": "A skill gem has 2-5 support sockets, 2 when it drops or is cut. Only Jeweller's Orbs add sockets.",
+    "jewellerOrbs": {
+      "3": {"name": "Lesser Jeweller's Orb", "dropLevel": 25},
+      "4": {"name": "Greater Jeweller's Orb", "dropLevel": 45},
+      "5": {"name": "Perfect Jeweller's Orb", "dropLevel": 65}
+    },
+    "rule": "Each orb SETS the number of sockets (since 0.2.0), e.g. a Greater one turns a 2-socket gem into a 4-socket gem. All three drop anywhere at or above their drop level."
+  },
+  "grantedSkills": {
+    "note": "Skills granted by items (e.g. Druid talismans) or by passives. The number of sockets follows the skill's own level: gem level modifiers (+N to level of skills) do not count. A Jeweller's Orb used on such an item does not add sockets above what the skill level allows. Perfect Flux (drop level 75, from Verisium Remnants) raises item skills to level 20 but does not add sockets.",
+    "socketsBySkillLevel": {"1": 2, "10": 3, "15": 4, "20": 5},
+    "minItemLevelForSkillLevel": {"1": 1, "2": 3, "3": 6, "4": 10, "5": 14, "6": 18, "7": 22, "8": 26, "9": 31, "10": 36, "11": 41, "12": 46, "13": 52, "14": 58, "15": 62, "16": 66, "17": 70, "18": 74, "19": 78, "20": 80},
+    "itemLevelOverlap": "From item level 58 the ranges overlap (e.g. 62-69 can roll skill level 14 or 15)",
+    "minCharacterLevelForSkillLevel": {"1": 1, "2": 3, "3": 6, "4": 10, "5": 14, "6": 18, "7": 22, "8": 26, "9": 31, "10": 36, "11": 41, "12": 46, "13": 52, "14": 58, "15": 64, "16": 66, "17": 72, "18": 78, "19": 84, "20": 90}
+  },
+  "observed": [
+    "2026-12-13, user: Shred is granted by the Druid's talisman (Frenzied Talisman, item level 26, so skill level 8). The Skills panel shows 'Level: 10' because +2 from items is included. It has 2 support sockets, and a Lesser Jeweller's Orb cannot be used for it.",
+    "PoB's data still lists Shred as a skill gem (Metadata/Items/Gems/SkillGemWolfShred). An import puts it into a socket group as a level 8 gem."
+  ]
+}

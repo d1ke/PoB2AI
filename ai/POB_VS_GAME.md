@@ -91,6 +91,25 @@ comparison is made**, including the ones that matched. Note the date, the eviden
     So Cold Attunement wins when enemies are often frozen.
   - To verify, take a screenshot of the Shred window with Cold Attunement.
 
+### Shred is a skill granted by an item, PoB models it as a gem
+*2026-12-13, as the user pointed out.*
+
+- In 1.0, Shred comes from the Druid's talisman. The import puts it into a socket group as a level 8 gem.
+  - Level 8 is the skill level for a talisman of item level 26.
+  - The game shows "Level: 10", which includes +2 to skill levels from other items.
+- PoB's data still lists it as a skill gem (`SkillGemWolfShred`), so it looks like a gem that a Jeweller's Orb
+  could upgrade. That is wrong.
+- **Sockets of a skill from an item** follow the skill's own level, and "+N to level" does not count:
+
+| Skill level | Support sockets | Talisman item level |
+|---|---|---|
+| 10 | 3 | 36 or more |
+| 15 | 4 | 62 or more |
+| 20 | 5 | 80 or more |
+
+- A Lesser Jeweller's Orb can't add a third socket to this Shred; the user confirmed it in the game.
+- Data: `pob2ai/data/support_sockets.json` and `gamedata.granted_skill_sockets`.
+
 ### Open: physical about 7% lower in PoB, elemental higher
 *2026-12-13. To check after re-importing the character.*
 
@@ -104,6 +123,10 @@ comparison is made**, including the ones that matched. Note the date, the eviden
 | Lightning | 2–3 | none |
 
 - The total DPS still agrees within 1%.
+- **Consequence:** PoB gives Shred 1–3 lightning damage, while the game shows none.
+  - Because of it, `rank_supports` puts Living Lightning I (+15%) first for Shred and Cross Slash.
+  - Living Lightning only triggers on lightning damage, so in the game it would likely do nothing.
+  - Don't recommend lightning-triggered supports until this difference is resolved.
 - Likely cause: the PoB build is older than the screenshots, since the gem levels already differ.
   Re-import, then compare again before suspecting PoB's formulas.
 

@@ -151,6 +151,10 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   `gamedata.max_uncut_tier_for_level(level)`; советы по саппортам по умолчанию берут тир по уровню билда
   (`max_uncut_tier="level"`, CLI `--max-tier level`), для не первого персонажа — `--max-tier 5`. **Многих саппортов из данных PoB в окне огранки нет** (Lineage-гемы,
   Bleed I–IV, Poison I–III, Daze, Ferocity…) — их доступность не подтверждена, не советуй их как обычные.
+  `support_sockets.json` + `gamedata.granted_skill_sockets(level)` / `min_item_level_for_sockets(n)` — гнёзда саппортов:
+  у скилл-гема 2, больше — только Jeweller's Orb (3/4/5 гнёзд, дроп с 25/45/65); у скилла **с предмета** (талисманы
+  друида: Shred) гнёзда идут от собственного уровня скилла (10 → 3, 15 → 4, 20 → 5; «+N к уровню» не считается), уровень —
+  от уровня предмета (3 гнезда — предмет ≥ 36), Jeweller's Orb выше этого не поднимает. В данных PoB Shred ещё описан как гем.
   `gamedata.support_gem_tier(name)`, `uncut_support_gem_name(tier)` (цена гема = цена камня его тира);
   `advisor.rank_supports(..., max_uncut_tier=, market=)` — по одной замене, `advisor.best_support_set(pob,
   max_uncut_tier=, market=)` — жадный подбор на все слоты группы (пересчёт после каждой замены, на копии билда,

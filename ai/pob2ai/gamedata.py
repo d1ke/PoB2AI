@@ -52,3 +52,22 @@ def max_uncut_tier_for_level(level: int) -> int:
     levels = support_gem_tiers()["dropLevel"]["levels"]
     tiers = [int(tier) for tier, area in levels.items() if area <= level]
     return max(tiers) if tiers else 1
+
+
+def support_sockets() -> dict[str, Any]:
+    """How skills get support sockets (see support_sockets.json: Jeweller's Orbs, skills granted by items)."""
+    return _load("support_sockets.json")
+
+
+def granted_skill_sockets(skill_level: int) -> int:
+    """Support sockets of a skill granted by an item or passive at this skill level (its own level: +N to level of
+    skills does not count). Skill gems are different: they get sockets from Jeweller's Orbs."""
+    table = support_sockets()["grantedSkills"]["socketsBySkillLevel"]
+    return max(sockets for level, sockets in table.items() if int(level) <= skill_level)
+
+
+def min_item_level_for_sockets(sockets: int) -> int:
+    """Lowest item level whose granted skill is guaranteed the level needed for this many support sockets."""
+    data = support_sockets()["grantedSkills"]
+    level = min(int(lv) for lv, n in data["socketsBySkillLevel"].items() if n >= sockets)
+    return data["minItemLevelForSkillLevel"][str(level)]
