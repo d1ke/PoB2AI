@@ -116,7 +116,7 @@ class GuiBridgeTest(HarnessTestCase):
         result = propose_to_gui(self.gui, comment="life and fire res ring", price=0.05,
                                 changes=[{"item": {"raw": RING, "slot": "Ring 1"}}],
                                 exalted_per_divine=100.0, fields=["CombinedDPS", "TotalEHP"])
-        match = re.fullmatch(r"AI \[5 ex\] ([+-]\d+)% DPS; ([+-]\d+)% EHP; life and fire res ring", result["label"])
+        match = re.fullmatch(r"AI \[ +5 ex\] +([+-]\d+)% DPS; +([+-]\d+)% EHP; life and fire res ring", result["label"])
         self.assertIsNotNone(match, result["label"])
         # The DPS/EHP in the label agree with PoB's own delta for the comparison
         dps = 100 * result["delta"].get("CombinedDPS", 0) / result["base"]["CombinedDPS"]
