@@ -372,6 +372,24 @@ class PobEngine:
         return self.call("deallocate_nodes", nodes=nodes)
 
 
+    def wait_for_build(self, expect: dict[str, Any] | None = None, wait: float = 0.0, poll: float = 2.0) -> dict:
+        """Return the summary once the open build matches expect (keys of summary(): "class",
+        "ascendancy", "level"); keep checking for `wait` seconds (e.g. while the user opens it in PoB).
+        Raises PobEngineError if no matching build is open in time."""
+        expect = {k: v for k, v in (expect or {}).items() if v is not None}
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                summary = self.summary()
+                mismatch = {k: summary.get(k) for k, v in expect.items() if summary.get(k) != v}
+            except PobEngineError as exc:  # e.g. no build open yet
+                summary, mismatch = None, {"error": str(exc)}
+            if not mismatch:
+                return summary
+            if time.monotonic() >= deadline:
+                raise PobEngineError(f"the open build does not match {expect}: {mismatch}")
+            time.sleep(poll)
+
     # -- Compare tab (how suggestions are shown in the GUI) ----------------
 
     def compare_add(self, xml: str, label: str, show: bool = False, fields: Iterable[str] | str | None = None) -> dict:

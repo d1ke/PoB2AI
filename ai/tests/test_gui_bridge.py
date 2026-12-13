@@ -146,6 +146,27 @@ class GuiBridgeTest(unittest.TestCase):
         self.assertEqual(sum(e["ai"] for e in entries), 2)
         self.assertIn("My own comparison", [e["label"] for e in entries])
 
+    def test_expected_build_guard(self):
+        self.assertEqual(self.gui.wait_for_build({"class": "Druid", "level": 26})["class"], "Druid")
+        with self.assertRaises(PobEngineError) as ctx:
+            self.gui.wait_for_build({"class": "Witch"}, wait=0)
+        self.assertIn("does not match", str(ctx.exception))
+        # The CLI refuses to propose into a different build and adds nothing
+        import os
+        import sys
+
+        before = self.gui.compare_list()
+        batch_file = Path(self.tmp.name) / "guard.json"
+        batch_file.write_text(json.dumps([{"label": "x", "changes": [{"item": {"raw": RING}}]}]), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, "-m", "pob2ai", "propose-batch", str(batch_file), "--expect-class", "Witch"],
+            cwd=TESTS_DIR.parent, capture_output=True, text=True, encoding="utf-8", timeout=300,
+            env={**os.environ, "POB2AI_GUI_INFO": str(self.info_file)},
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("does not match", proc.stderr)
+        self.assertEqual(self.gui.compare_list(), before)
+
     def test_reconnect_after_close(self):
         second = PobEngine.connect_gui(self.info_file)
         self.assertTrue(second.running)

@@ -136,6 +136,10 @@ def _changes_from_args(args: argparse.Namespace) -> list[dict]:
     return changes
 
 
+def _expect(args: argparse.Namespace) -> dict[str, Any]:
+    return {"class": args.expect_class, "level": args.expect_level}
+
+
 def cmd_gui_info(args: argparse.Namespace) -> Any:
     gui = PobEngine.connect_gui()
     try:
@@ -168,6 +172,7 @@ def cmd_propose(args: argparse.Namespace) -> Any:
         raise SystemExit("propose: give --changes, --item, --add-node or --remove-node")
     gui = PobEngine.connect_gui(wait=args.wait)
     try:
+        gui.wait_for_build(_expect(args), wait=args.wait)
         return propose_to_gui(gui, args.label, changes, show=not args.no_show, fields=_fields(args))
     finally:
         gui.close()
@@ -180,6 +185,7 @@ def cmd_propose_batch(args: argparse.Namespace) -> Any:
     proposals = json.loads(_read_text(args.file))
     gui = PobEngine.connect_gui(wait=args.wait)
     try:
+        gui.wait_for_build(_expect(args), wait=args.wait)
         if args.replace:
             gui.compare_clear()
         with PobEngine() as headless:
@@ -322,6 +328,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--remove-node", action="append", help="passive node id or name to remove (repeatable)")
     p.add_argument("--no-show", action="store_true", help="don't switch the window to the Compare view")
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
+    p.add_argument("--expect-class", help="only propose if the open build has this class (e.g. Druid)")
+    p.add_argument("--expect-level", type=int, help="only propose if the open build has this level")
     with_fields(p)
     p.set_defaults(func=cmd_propose)
 
@@ -330,6 +338,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     p.add_argument("--show-last", action="store_true", help="switch the window to Compare on the last proposal")
     p.add_argument("--replace", action="store_true", help="remove earlier 'AI: ...' comparisons first")
+    p.add_argument("--expect-class", help="only propose if the open build has this class (e.g. Druid)")
+    p.add_argument("--expect-level", type=int, help="only propose if the open build has this level")
     with_fields(p)
     p.set_defaults(func=cmd_propose_batch)
 
