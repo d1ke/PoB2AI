@@ -506,6 +506,11 @@ class PobEngine:
             time.sleep(0.2)
         raise PobEngineError(f"no screenshot appeared in {folder} within {timeout}s")
 
+    def text_width(self, texts: Iterable[str], height: int = 16, font: str = "VAR") -> list[int]:
+        """Pixel widths of texts as the PoB window draws them (DrawStringWidth; GUI connections only),
+        e.g. to check that proposal labels line up. Dropdowns use height 16, font "VAR"."""
+        return self.call("text_width", texts=list(texts), height=height, font=font) or []
+
     # -- Compare tab (how suggestions are shown in the GUI) ----------------
 
     def compare_add(self, xml: str, label: str, show: bool = False, fields: Iterable[str] | str | None = None) -> dict:

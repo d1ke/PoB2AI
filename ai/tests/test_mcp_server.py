@@ -269,8 +269,8 @@ class ToolboxWindowTest(HarnessTestCase):
         out = self.box.gui_propose(comment="life and fire res ring", price=0.05,
                                    changes=[{"item": {"raw": RING, "slot": "Ring 1"}}],
                                    expect_class="Druid", expect_level=26)
-        # 0.05 div at the fake 100 ex/div
-        self.assertRegex(out["label"], r"^AI \[5 ex\] [+-]\d+% DPS; [+-]\d+% EHP; life and fire res ring$")
+        # 0.05 div at the fake 100 ex/div; the price and percentages are padded into columns
+        self.assertRegex(out["label"], r"^AI \[      5 ex\] +[+-]\d+% DPS; +[+-]\d+% EHP; life and fire res ring$")
         self.assertGreater(out["delta"]["Life"], 0)
         entries = self.box.gui_compare_list()
         self.assertIn(out["label"], [e["label"] for e in entries if e["ai"]])
@@ -301,19 +301,25 @@ class ToolboxWindowTest(HarnessTestCase):
             {"comment": "ring two", "changes": [{"item": {"raw": RING, "slot": "Ring 2"}}]},
         ], expect_class="Druid")
         self.assertEqual(out["added"], 2)
-        self.assertTrue(out["results"][0]["label"].startswith("AI [free] "))
+        self.assertTrue(out["results"][0]["label"].startswith("AI [      0 ex] "), out["results"][0]["label"])
         self.assertIn("unknown unique", out["results"][1]["error"])
         # The server's own working build (the Witch) is back after proposing from the window's build
         self.assertEqual(self.box.summary()["class"], "Witch")
         self.assertEqual(self.box.stats(["CombinedDPS", "Life"]), working)
         # A planned build shown as it is: the label compares it with the open Druid
         planned = self.box.gui_propose(comment="witch plan", source="headless", price=None)
-        self.assertTrue(planned["label"].startswith("AI [?] "))
+        self.assertTrue(planned["label"].startswith("AI [      ? ex] "), planned["label"])
         # replace=true swaps the earlier agent proposals for the new set; the user's comparison stays
         self.box.gui_propose_batch([{"comment": "only one", "changes": [{"item": {"raw": RING}}]}], replace=True)
         labels = [e["label"] for e in self.box.gui_compare_list()]
         self.assertEqual([l for l in labels if l.startswith("AI")], [l for l in labels if l.endswith("only one")])
         self.assertIn("My own comparison", labels)
+
+    def test_text_width(self):
+        out = self.box.gui_text_width(["AI [      5 ex]", "x"])
+        self.assertEqual((out["height"], out["font"]), (16, "VAR"))
+        self.assertEqual([w["text"] for w in out["widths"]], ["AI [      5 ex]", "x"])
+        self.assertTrue(all(isinstance(w["width"], int) for w in out["widths"]))  # the harness has no real font
 
     def test_open_build_refuses_unsaved(self):
         with self.assertRaises(ToolboxError) as ctx:
@@ -334,7 +340,7 @@ EXPECTED_TOOLS = {
     "export_build", "search_uniques", "find_nodes", "rank_uniques", "rank_nodes", "rank_supports",
     "best_support_set", "rank_affixes", "price", "rates", "exalt_odds", "gui_info", "gui_open_build",
     "gui_propose", "gui_propose_batch", "gui_compare_list", "gui_compare_remove", "gui_compare_clear",
-    "gui_screenshot",
+    "gui_screenshot", "gui_text_width",
 }
 # A 1x1 JPEG
 TINY_JPEG = bytes.fromhex(
@@ -438,7 +444,8 @@ class McpStdioTest(HarnessTestCase):
         self.assertTrue(json.loads(window.content[0].text)["connected"])
         self.assertFalse(proposal.is_error, proposal.content)
         label = json.loads(proposal.content[0].text)["label"]
-        self.assertTrue(re.fullmatch(r"AI \[free\] [+-]\d+% DPS; [+-]\d+% EHP; stdio ring", label), label)
+        # 0 ex with poe.ninja's rate, "0.0 div" when the server has no rate (offline, empty cache)
+        self.assertTrue(re.fullmatch(r"AI \[(      0 ex|0\.0 div)\] +[+-]\d+% DPS; +[+-]\d+% EHP; stdio ring", label), label)
         self.assertNotIn(label, [e["label"] for e in json.loads(cleared.content[0].text)])
 
 

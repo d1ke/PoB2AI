@@ -164,7 +164,7 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   git-ignored `ai/.venv`. Запуск: `ai\.venv\Scripts\pob2ai-mcp.exe` (= `python -m pob2ai.mcp_server`, stdio);
   `--transport streamable-http --port 8765` — только loopback, с защитой от DNS rebinding; `--gui-info` — файл
   моста. Подключение (Claude Code `claude mcp add`, `.mcp.json`, Claude Desktop) — `ai/README.md`, раздел MCP.
-  Инструменты (27): билд — `load_build` (код/XML/файл/`from_window` — копия билда из окна), `new_build`, `summary`,
+  Инструменты (28): билд — `load_build` (код/XML/файл/`from_window` — копия билда из окна), `new_build`, `summary`,
   `stats`, `get_config`/`set_config`, `what_if`, `apply_changes` (всё или ничего), `export_build`, `search_uniques`,
   `find_nodes`; советы — `rank_uniques`, `rank_nodes`, `rank_supports` (по умолчанию только огранка тиров ≤ 5 +
   Lineage; с `max_uncut_tier=null` гемы вне окна огранки помечены `availability`), `best_support_set`,
@@ -172,7 +172,7 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   `gui_propose`/`gui_propose_batch` (`source`: `window` — изменения к копии открытого билда, `headless` — рабочий
   билд сервера как есть; стандартная метка, `expect_class`/`expect_level`; рабочий билд после предложений
   восстанавливается), `gui_compare_list`/`gui_compare_remove`/`gui_compare_clear`, `gui_screenshot` (JPEG как
-  MCP image). Предмет можно задать именем уника: `{"unique": "Andvarius", "slot": "Ring 1"}`. `discard_unsaved` в
+  MCP image), `gui_text_width` (ширины текстов в px через `text_width` окна; `PobEngine.text_width`). Предмет можно задать именем уника: `{"unique": "Andvarius", "slot": "Ring 1"}`. `discard_unsaved` в
   `gui_open_build` — только с явного согласия пользователя (так написано в схеме и в `instructions`).
   Новый метод библиотеки, полезный агентам, — добавляй и в `Toolbox`/`mcp_server.py` (+ тест).
 - Конфиг: `get_config` / `set_config` (`resistancePenalty`, `enemyLevel`, условия). Импортированные билды часто

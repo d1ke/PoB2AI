@@ -703,6 +703,14 @@ class Toolbox:
         with self._lock:
             return self._gui_call(lambda gui: gui.compare_clear(), wait)
 
+    def gui_text_width(self, texts: list[str], height: int = 16, font: str = "VAR", wait: float = 0.0) -> dict[str, Any]:
+        if not texts:
+            raise ToolboxError("texts is empty")
+        with self._lock:
+            widths = self._gui_call(lambda gui: gui.text_width(texts, height, font), wait)
+            return {"height": height, "font": font,
+                    "widths": [{"text": t, "width": w} for t, w in zip(texts, widths)]}
+
     def gui_screenshot(self, wait: float = 0.0) -> Path:
         with self._lock:
             return self._gui_call(lambda gui: gui.screenshot(), wait)

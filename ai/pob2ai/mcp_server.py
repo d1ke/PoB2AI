@@ -41,11 +41,12 @@ Compare tab. The server keeps one working build in memory, so calls after load_b
 
 Rules:
 - The build open in the PoB window belongs to the user: it is never edited. Suggestions go to its Compare tab \
-as "AI [price] +X% DPS; +Y% EHP; comment" (DPS/EHP computed for you). Pass expect_class/expect_level so a \
+as "AI [price ex] +X% DPS; +Y% EHP; comment" (DPS/EHP computed for you, padded into columns so the labels \
+line up). Pass expect_class/expect_level so a \
 proposal never lands on the wrong build. gui_open_build replaces the open build: only when the task needs it, \
 and discard_unsaved=true only after the user explicitly agreed to lose unsaved changes.
 - Proposal comments: short, English, ASCII only (PoB's fonts have no other glyphs). Talk to the user in their \
-own language. price is in divine: 0 = nothing to buy, omit if unknown.
+own language. price is given in divine (the label shows exalted): 0 = nothing to buy, omit if unknown.
 - DPS = CombinedDPS, EHP = TotalEHP. A zero delta does not prove a node or item useless (utility, conditions \
 not set in the config): read its text before advising to drop it.
 - Supports: uncutTier N = cut from an Uncut Support Gem of level N or higher (sold on the exchange). Supports \
@@ -104,7 +105,7 @@ class Change(TypedDict, total=False):
 
 class Proposal(TypedDict, total=False):
     comment: Annotated[str, Field(description="short English ASCII description; the label becomes "
-                                              "'AI [price] +X% DPS; +Y% EHP; comment'")]
+                                              "'AI [price ex] +X% DPS; +Y% EHP; comment'")]
     price: Annotated[float | None, Field(description="cost in divine: 0 = nothing to buy, omit/null = unknown")]
     changes: Annotated[list[Change], Field(description="changes to the build (applied to a copy)")]
     label: Annotated[str, Field(description="a ready label instead of comment (only if the standard one does not fit)")]
@@ -390,8 +391,9 @@ def build_server(toolbox: Toolbox | None = None) -> MCPServer:
     @tool("Propose a change in the PoB window", WINDOW)
     def gui_propose(
         comment: Annotated[str | None, Field(description="short English ASCII description, e.g. 'Andvarius instead of "
-                                                         "Ring 1'; the label becomes 'AI [price] +X% DPS; +Y% EHP; comment'")] = None,
-        price: Annotated[float | None, Field(description="cost in divine: 0 = nothing to buy, omit = unknown ('?')")] = None,
+                                                         "Ring 1'; the label becomes 'AI [price ex] +X% DPS; +Y% EHP; comment'")] = None,
+        price: Annotated[float | None, Field(description="cost in divine (the label shows it in exalted): 0 = nothing to "
+                                                        "buy, omit = unknown ('? ex')")] = None,
         changes: Annotated[list[Change] | None, Field(description="changes (same format as apply_changes)")] = None,
         source: Source = "window",
         expect_class: ExpectClass = None,
@@ -442,6 +444,17 @@ def build_server(toolbox: Toolbox | None = None) -> MCPServer:
         """A JPEG screenshot of the PoB window (to check how a proposal or the UI looks), plus its file path."""
         path = box.gui_screenshot(wait)
         return [Image(path=path), TextContent(type="text", text=to_json({"path": str(path)}))]
+
+    @tool("Text widths in the PoB window", READ)
+    def gui_text_width(
+        texts: Annotated[list[str], Field(description="texts to measure, e.g. Compare labels")],
+        height: Annotated[int, Field(description="font height in px (Compare dropdowns: 16)", ge=6, le=64)] = 16,
+        font: Annotated[Literal["VAR", "VAR BOLD", "FIXED"], Field(description="PoB font (dropdowns: VAR)")] = "VAR",
+        wait: Wait = 0.0,
+    ) -> dict:
+        """Pixel widths of texts as the PoB window draws them (its own DrawStringWidth). Use it to check that a
+        custom label lines up with the standard column-aligned ones; standard labels are aligned already."""
+        return box.gui_text_width(texts, height, font, wait)
 
     server.toolbox = box  # type: ignore[attr-defined]
     return server

@@ -142,13 +142,14 @@ claude mcp add --transport http pob2ai http://127.0.0.1:8765/mcp
 | Working build | `load_build` (build code / XML / file / `from_window`), `new_build`, `summary`, `stats`, `get_config`, `set_config`, `what_if`, `apply_changes`, `export_build`, `search_uniques`, `find_nodes` |
 | Advice | `rank_uniques` (prices, budget, gain per divine), `rank_nodes`, `rank_supports`, `best_support_set` (`max_uncut_tier`), `rank_affixes` |
 | Market, crafting | `price`, `rates`, `exalt_odds` (orb, omen side, targets, expected gain, cost per hit) |
-| PoB window | `gui_info`, `gui_open_build`, `gui_propose`, `gui_propose_batch`, `gui_compare_list`, `gui_compare_remove`, `gui_compare_clear`, `gui_screenshot` (JPEG as MCP image content) |
+| PoB window | `gui_info`, `gui_open_build`, `gui_propose`, `gui_propose_batch`, `gui_compare_list`, `gui_compare_remove`, `gui_compare_clear`, `gui_screenshot` (JPEG as MCP image content), `gui_text_width` (pixel widths of texts in PoB's font, to check label layout) |
 
 Items can be given as raw text or by unique name (`{"unique": "Andvarius", "slot": "Ring 1"}`). Changes
 (`apply_changes`, proposals) use the `apply_change` format: `level`, `item`, `add_nodes`, `remove_nodes`, `skill`,
 `gem`, `add_mod`, `main_skill`. Results are compact JSON (numbers to 6 significant digits, no raw item text unless
 asked). The server's instructions tell the agent the rules: the window's open build is the user's (it is never
-edited; suggestions go to the Compare tab with the standard `AI [price] +X% DPS; +Y% EHP; comment` label, English
+edited; suggestions go to the Compare tab with the standard `AI [price ex] +X% DPS; +Y% EHP; comment` label
+(column-aligned), English
 ASCII comments, `expect_class`/`expect_level` guards), `discard_unsaved` only with the user's consent, supports
 outside the gem cutting window are not suggested, and Exalted odds carry the poe2db.tw attribution.
 
