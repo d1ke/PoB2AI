@@ -7,6 +7,9 @@
 --   ctx.recalc    function(build) -> recalculate outputs (headless: synchronously)
 --   engine.dispatch(request) -> response table ({id, result} or {id, error})
 
+-- Folder of this file, for loading sibling modules
+local here = debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "../ai/pob2ai/lua/"
+
 return function(ctx)
 
 local dkjson = require("dkjson")
@@ -632,6 +635,16 @@ function methods.set_config(params)
 	end)() })
 end
 
+-- Mod support report (mod_support.lua): which mod lines PoB parses, per data category. Headless only:
+-- it walks all item, unique and tree data (seconds; with fresh = true it re-parses everything)
+local modSupport
+function methods.mod_support(params)
+	modSupport = modSupport or dofile(here .. "mod_support.lua")
+	local report = modSupport(params)
+	report.categories = object(report.categories)
+	return report
+end
+
 -- ---------------------------------------------------------------------------
 -- Compare tab: how agents show suggestions in the GUI
 -- ---------------------------------------------------------------------------
@@ -735,7 +748,7 @@ local guiAllowed = {
 	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true,
 	open_build = true,
 }
-local noBuildNeeded = { info = true, shutdown = true, open_build = true }
+local noBuildNeeded = { info = true, shutdown = true, open_build = true, mod_support = true }
 
 local function dispatch(req)
 	if type(req) ~= "table" then
