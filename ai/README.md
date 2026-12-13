@@ -47,6 +47,7 @@ python -m pob2ai uniques --type Ring --query "life"
 python -m pob2ai nodes BUILD --type Notable --reachable
 python -m pob2ai decode CODE > build.xml
 python -m pob2ai encode build.xml
+python -m pob2ai mod-support --summary        # which mod lines PoB cannot parse (see MOD_SUPPORT.md)
 ```
 
 ## Suggestions in the PoB window

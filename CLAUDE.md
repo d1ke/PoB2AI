@@ -39,7 +39,7 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
 - `ai/pob2ai/lua/methods.lua` — **методы движка** (общие для headless и GUI): `info`, `new_build`,
   `load_build`, `export_build`, `summary`, `stats`, `set_level`, `add_skill`, `set_main_skill`, `equip_item`,
   `allocate_nodes`, `deallocate_nodes`, `what_if`, `search_uniques`, `find_nodes`,
-  `compare_add`/`compare_list`/`compare_remove`/`compare_clear`.
+  `compare_add`/`compare_list`/`compare_remove`/`compare_clear`, `mod_support` (отчёт о поддержке модов, только headless).
   `what_if` — пакет вариантов (предмет в слот / ноды с путём / снятие нод) через `calcs.getMiscCalculator`,
   билд не меняется; ошибка одного варианта не ломает остальные.
 - `ai/pob2ai/lua/server.lua` — транспорт headless: долгоживущий PoB, JSON-строки по stdin/stdout
@@ -120,8 +120,9 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   Старт headless (данные + дерево + уники) — ~2 с.
   `HeadlessWrapper.lua` подключает заглушки `_SimpleGraphic.def.lua`, запускает `Launch.lua`, делает `OnInit` +
   один `OnFrame` и даёт глобалы: `build` (модуль билда), `newBuild()`, `loadBuildFromXML(xml, name)`,
-  `loadBuildFromJSON(characterJSON)` (ответ PoE API). Env `CI=1` отключает загрузку ModCache;
-  `REGENERATE_MOD_CACHE=1` пересобирает `src/Data/ModCache.lua`.
+  `loadBuildFromJSON(characterJSON)` (ответ PoE API). Env `CI=1` выставляет `continuousIntegrationMode`, но
+  загрузку ModCache сейчас **не** отключает (флаг нигде не читается); `REGENERATE_MOD_CACHE=1` не грузит кэш и
+  пересобирает `src/Data/ModCache.lua` (~15 с). Разбор строк без кэша — `mod-support --fresh` (см. ниже).
 - **Ограничения headless:** `Inflate`/`Deflate` — пустые заглушки (`src/_SimpleGraphic.def.lua:401`), поэтому
   build code (base64 + zlib) в headless не декодируется, пока не сделать FFI к `runtime/zlib1.dll`. `lcurl` отключён —
   сетевые функции PoB (trade, импорт по URL) в headless не работают. `GetTime()` всегда 0.
@@ -133,6 +134,10 @@ Busted, тесты в `spec/System/*_spec.lua`, конфиг `.busted` (дире
 - Как в CI (Docker-образ с LuaJIT + busted): `docker-compose up` из корня.
 - Локально: `cd src && busted --lua=luajit` или один файл: `busted --lua=luajit ../spec/System/TestItemParse_spec.lua`.
   (busted через luarocks на Windows требует C-компилятор для зависимостей.)
+- Без busted: `ai/tests/minibusted.lua` — чисто Lua-заменитель (describe/it/хуки, частые формы luassert;
+  spy/stub/mock нет). `cd src && ../luajit/luajit.exe ../ai/tests/minibusted.lua ../spec/System/X_spec.lua out.txt`.
+  Это дымовой тест: сравнивай набор падений с прогоном на базовом коммите (на 3abb84c9 часть тестов падает
+  и в шиме), а не с нулём.
 - CI (`.github/workflows/test.yml`) также проверяет, что `ModCache.lua` совпадает с перегенерированным:
   если меняешь ModParser — перегенерируй и закоммить `src/Data/ModCache.lua`.
 - Новые фичи — с тестами в `spec/System`. В тестах используется `newBuild()`, `new("Item"):Item(rawText)`,
@@ -181,15 +186,18 @@ Busted, тесты в `spec/System/*_spec.lua`, конфиг `.busted` (дире
 - `ModCache.lua` — кэш парсинга: `c["текст"] = {modList|nil, extra}`. `nil` — мод не распознан, непустой `extra` —
   распознан частично. Такие моды в UI помечаются «(Not supported in PoB yet)».
 
-### Поддержка модов (замер на коммите 868135ae, v0.25.0+)
+### Поддержка модов
 
-Доля строк «не распознано / частично» (`modLib.parseMod`, headless-прогон по всем данным):
-крафтовые аффиксы `ModItem` — 7% (в основном небоевые: золото, Remnants), Desecrated — 18%, руны/соул-коры — 23%,
-чармы — 49%, коррапт — 3%; уники — 11% строк, проблемы у 206 из 443 уников; дерево: обычные ноды — 7%,
-notable — 19%, keystone — 29%, асцендансы — 27%.
+Отчёт: `python -m pob2ai mod-support [--category affix:Item|unique|tree|…] [--triage parser|mechanic|no-effect|untriaged]
+[--fresh] [--summary]` (метод движка `mod_support`, `ai/pob2ai/lua/mod_support.lua` + `ai/pob2ai/mod_support.py`).
+Цифры, триаж и порядок работы над парсером — `ai/MOD_SUPPORT.md`.
+Доля строк «не поддержано» после первой партии шаблонов (2026-12-13): крафтовые аффиксы `ModItem` (с весом) — 2.7%,
+без веса (эссенции, hand wraps) — 12%, Desecrated — 15%, руны/соул-коры — 22%, чармы — 49%, коррапт — 2%;
+уники — 11% строк, проблемы у 201 из 443 уников; дерево: обычные — 7%, notable — 19%, keystone — 29%, асцендансы — 26%.
 Неподдержанное бывает трёх видов: (1) нет шаблона в `ModParser.lua`, хотя механика в калькуляторе есть;
-(2) механики нет в `CalcOffence`/`CalcDefence`/`CalcPerform` (Infusions, Remnants, Glory, триггеры и т.п.);
-(3) мод не влияет на DPS/EHP (золото, rarity) — его достаточно явно пометить.
+(2) механики нет в `CalcOffence`/`CalcDefence`/`CalcPerform` (Infusions, Remnants, Glory, триггеры и т.п.) —
+это большая часть остатка; (3) мод не влияет на DPS/EHP (золото, rarity, подбор, on-kill восстановление).
+`+N to Maximum Darkness` на нодах дерева — не алиас Nightguard: upstream держит их раздельно (`TestDefence_spec.lua`).
 
 ## Внешние источники данных (для агентского слоя)
 
