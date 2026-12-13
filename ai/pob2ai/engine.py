@@ -284,7 +284,7 @@ class PobEngine:
         discard_unsaved: bool = False,
         wait: float = 60.0,
     ) -> dict:
-        """Open a build in the PoB window (only when the user asks for it) and wait until it is loaded.
+        """Open a build in the PoB window (when a task needs it) and wait until it is loaded.
 
         Refuses to replace a build with unsaved changes unless discard_unsaved. In headless engines this
         is load_build. Returns the summary of the opened build.
