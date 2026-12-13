@@ -180,8 +180,13 @@ def rank_supports(
     fields: list[str] | None = None,
     include_lineage: bool = True,
     market: "Market | None" = None,
+    max_uncut_tier: int | None = None,
 ) -> dict:
     """Support gems for a skill group, one row per gem, best first.
+
+    max_uncut_tier: keep only supports cuttable from uncut support gems up to this tier (e.g. the user's
+    unlocked tier, gamedata.user_unlocked_tier()); gems not in the cutting window (lineage, Bleed...) are
+    dropped then. Without it every row carries uncutTier for the caller to judge.
 
     Row: gem, family, tier, uncutTier (uncut support gem tier it is cut from, None = not recorded yet,
     see gamedata.support_gem_tiers()), lineage, bestReplace {replaces, delta} (swap with the support it beats most),
@@ -207,6 +212,8 @@ def rank_supports(
             entry["bestReplace"] = {"replaces": row["replaces"], "delta": row["delta"]}
     rows = []
     for entry in by_gem.values():
+        if max_uncut_tier is not None and (entry["uncutTier"] is None or entry["uncutTier"] > max_uncut_tier):
+            continue
         options = [o for o in (entry["bestReplace"], entry["add"]) if o]
         entry["gain"] = max(o["delta"].get(metric, 0) for o in options) if options else 0
         entry["replaceGain"] = entry["bestReplace"]["delta"].get(metric, 0) if entry["bestReplace"] else None

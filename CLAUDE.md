@@ -112,9 +112,14 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   пользу каждого исхода и `expectedGain`; с рынком — `costPerTry` и наивный `costPerHit` (цена / вероятность).
   CLI: `craft-odds BUILD --slot … [--orb …] [--only Prefix] [--target GROUP]`, `poe2db-refresh PAGE…`.
 - `ai/pob2ai/data/*.json` + `gamedata.py` — **игровые факты, которых нет в данных PoB**, записанные со скриншотов
-  пользователя. `support_gem_tiers.json`: из какого тира Uncut Support Gem огранивается саппорт (неполная таблица,
-  пополняется; `pobNames` — переименования в игре, напр. «Break Endurance» = PoB «Armour Break»);
-  `gamedata.support_gem_tier(name)`, поле `uncutTier` в `advisor.rank_supports`. Скриншоты сами по себе в чат
+  пользователя. `support_gem_tiers.json`: из какого тира Uncut Support Gem огранивается саппорт — тиры I–V,
+  486 гемов (окно огранки PoE2 1.0); `pobNames` — переименования («Break Endurance» = PoB «Armour Break»),
+  `notInPob` — гемы, которых нет в данных PoB («Break Posture»), `userUnlockedTiers` — тиры, доступные
+  пользователю (на 2026-12-13: I–II). **Многих саппортов из данных PoB в окне огранки нет** (Lineage-гемы,
+  Bleed I–IV, Poison I–III, Daze, Ferocity…) — их доступность не подтверждена, не советуй их как обычные.
+  `gamedata.support_gem_tier(name)` / `user_unlocked_tier()`; советуя пользователю, вызывай
+  `advisor.rank_supports(..., max_uncut_tier=user_unlocked_tier())` (CLI `advise-supports --max-tier 2`).
+  Оригиналы скриншотов — `ai/local/screenshots/` (если приложение сохранило файлы картинок). Скриншоты сами по себе в чат
   приходят без файлов — записывай их содержимое в эти JSON, с источником, датой и пометками о полноте.
 - Конфиг: `get_config` / `set_config` (`resistancePenalty`, `enemyLevel`, условия). Импортированные билды часто
   без `resistancePenalty` → PoB берёт эндгеймовые −60%, для персонажа на кампании резисты занижены.

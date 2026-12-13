@@ -258,7 +258,7 @@ def cmd_advise_supports(args: argparse.Namespace) -> Any:
     pob = _engine_with_build(args)
     try:
         result = rank_supports(pob, group=args.group, metric=args.metric, market=market,
-                               include_lineage=not args.no_lineage)
+                               include_lineage=not args.no_lineage, max_uncut_tier=args.max_tier)
     finally:
         pob.close()
     result["rows"] = result["rows"][: args.top]
@@ -466,6 +466,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--metric", default="CombinedDPS")
     p.add_argument("--top", type=int, default=15)
     p.add_argument("--no-lineage", action="store_true", help="skip lineage supports")
+    p.add_argument("--max-tier", type=int, help="only supports cuttable up to this uncut gem tier (e.g. 2)")
     p.add_argument("--no-prices", action="store_true", help="skip poe.ninja (prices of lineage gems)")
     p.add_argument("--league")
     p.set_defaults(func=cmd_advise_supports)

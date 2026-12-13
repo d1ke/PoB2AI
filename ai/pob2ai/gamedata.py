@@ -34,3 +34,9 @@ def _tier_by_pob_name() -> dict[str, int]:
 def support_gem_tier(pob_name: str) -> int | None:
     """Uncut support gem tier a support can be cut from (by PoB gem name), None if not recorded yet."""
     return _tier_by_pob_name().get(pob_name.lower())
+
+
+def user_unlocked_tier() -> int | None:
+    """Highest uncut support gem tier the user could cut when the table was recorded (None if unknown)."""
+    unlocked = support_gem_tiers().get("userUnlockedTiers", {}).get("tiers") or []
+    return max(unlocked) if unlocked else None
