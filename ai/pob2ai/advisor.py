@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Iterable
 
 from .engine import PobEngine
+from .gamedata import support_gem_tier
 
 if TYPE_CHECKING:
     from .market import Market
@@ -182,7 +183,8 @@ def rank_supports(
 ) -> dict:
     """Support gems for a skill group, one row per gem, best first.
 
-    Row: gem, family, tier, lineage, bestReplace {replaces, delta} (swap with the support it beats most),
+    Row: gem, family, tier, uncutTier (uncut support gem tier it is cut from, None = not recorded yet,
+    see gamedata.support_gem_tiers()), lineage, bestReplace {replaces, delta} (swap with the support it beats most),
     add {delta} (if the skill gem has a free socket), gain (best of the two by metric), price (lineage gems,
     with a market). Also returns base stats and the current supports with their value.
     """
@@ -194,6 +196,7 @@ def rank_supports(
     for row in raw["rows"]:
         entry = by_gem.setdefault(row["gem"], {
             "gem": row["gem"], "family": row.get("family"), "tier": row.get("tier"),
+            "uncutTier": support_gem_tier(row["gem"]),
             "lineage": bool(row.get("lineage")), "usedElsewhere": bool(row.get("usedElsewhere")),
             "bestReplace": None, "add": None,
         })

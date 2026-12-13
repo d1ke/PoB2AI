@@ -867,14 +867,16 @@ function methods.affix_values(params)
 	end
 	table.sort(pool, function(a, b) return a.id < b.id end)
 
+	-- calc = false: only the pool (ids, tiers, groups, lines), no stat calculations
+	local doCalc = params.calc ~= false
 	local fields = params.fields
-	local calcFunc = build.calcsTab:GetMiscCalculator()
-	local baseOutput = calcFunc(params.base and { repSlotName = slotName, repItem = item } or { })
-	local base = pickStats(baseOutput, fields)
+	local calcFunc = doCalc and build.calcsTab:GetMiscCalculator()
+	local base = doCalc and pickStats(calcFunc(params.base and { repSlotName = slotName, repItem = item } or { }), fields) or object()
 	local rows = { }
 	for _, entry in ipairs(pool) do
 		local mod = entry.mod
-		local ok, res = pcall(function()
+		local ok, res = true, nil
+		if doCalc then ok, res = pcall(function()
 			local test = new("Item"):Item(item:BuildRaw())
 			test.id = item.id
 			for _, line in ipairs(mod) do
@@ -882,7 +884,7 @@ function methods.affix_values(params)
 			end
 			test:BuildAndParseRaw()
 			return pickStats(calcFunc({ repSlotName = slotName, repItem = test }), fields)
-		end)
+		end) end
 		if ok then
 			local lines = { }
 			for i, line in ipairs(mod) do lines[i] = line end
@@ -896,15 +898,22 @@ function methods.affix_values(params)
 				tags = mod.modTags,
 				groupTaken = taken[mod.group] or nil,
 				stats = res,
-				delta = diffStats(base, res),
+				delta = res and diffStats(base, res) or nil,
 			}
 		end
 	end
+	local baseTags = { }
+	for tag in pairs(item.base and item.base.tags or { }) do baseTags[#baseTags + 1] = tag end
+	table.sort(baseTags)
 	return {
 		slot = slotName,
 		item = item.name,
 		itemLevel = itemLevel,
 		rarity = item.rarity,
+		baseName = item.baseName,
+		baseType = item.base and item.base.type,
+		baseSubType = item.base and item.base.subType,
+		baseTags = baseTags,
 		affixCounts = counts,
 		base = base,
 		rows = rows,

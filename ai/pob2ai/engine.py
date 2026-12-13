@@ -345,11 +345,11 @@ class PobEngine:
 
     def affix_values(
         self, slot: str, base: str | None = None, item_level: int | None = None, tiers: str = "best",
-        types: list[str] | None = None, fields: Iterable[str] | str | None = None,
+        types: list[str] | None = None, fields: Iterable[str] | str | None = None, calc: bool = True,
     ) -> dict:
         """What each affix that can roll on the slot's base adds to the build (best tier per group by default).
-        base: evaluate a fresh rare of that base instead of the equipped item."""
-        params: dict[str, Any] = {"slot": slot, "tiers": tiers, **_fields_param(fields)}
+        base: evaluate a fresh rare of that base instead of the equipped item. calc=False: only the mod pool."""
+        params: dict[str, Any] = {"slot": slot, "tiers": tiers, "calc": calc, **_fields_param(fields)}
         if base:
             params["base"] = base
         if item_level:

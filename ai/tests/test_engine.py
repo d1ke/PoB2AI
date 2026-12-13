@@ -284,6 +284,35 @@ class RealBuildTest(unittest.TestCase):
         self.assertTrue(fresh["rows"])
         self.assertEqual(fresh["itemLevel"], 60)
 
+    def test_exalt_odds(self):
+        from pob2ai.crafting import exalt_odds
+
+        pool = self.pob.affix_values("Weapon 1", tiers="all", calc=False)
+
+        class FakeDB:
+            """poe2db stand-in built from PoB's own pool: every mod weight 1000, lightning 500."""
+            def page(self, name):
+                assert name == "Talismans"
+                return {"normal": [
+                    {"name": m["affix"], "level": m["level"], "type": m["type"], "families": [m["group"]],
+                     "weight": 500 if m["group"] == "LocalLightningDamage" else 1000, "text": ""}
+                    for m in pool["rows"]]}
+
+        odds = exalt_odds(self.pob, "Weapon 1", db=FakeDB(), metric="CombinedDPS", targets=["LocalLightningDamage"])
+        self.assertEqual(odds["free"], {"Prefix": 2, "Suffix": 1})
+        self.assertAlmostEqual(sum(m["probability"] for m in odds["mods"]), 1.0, places=9)
+        self.assertFalse(any(m.get("groupTaken") for m in odds["mods"]))
+        light = [m for m in odds["mods"] if m["group"] == "LocalLightningDamage"]
+        other = [m for m in odds["mods"] if m["group"] != "LocalLightningDamage"]
+        self.assertAlmostEqual(light[0]["probability"] * 2, other[0]["probability"], places=9)
+        self.assertAlmostEqual(odds["targetProbability"], sum(m["probability"] for m in light), places=9)
+        self.assertAlmostEqual(odds["expectedGain"], sum(m["probability"] * m["gain"] for m in odds["mods"]), places=9)
+        prefixes = exalt_odds(self.pob, "Weapon 1", db=FakeDB(), only_type="Prefix")
+        self.assertTrue(prefixes["mods"] and all(m["type"] == "Prefix" for m in prefixes["mods"]))
+        greater = exalt_odds(self.pob, "Weapon 1", db=FakeDB(), orb="Greater Exalted Orb")
+        self.assertEqual(greater["eligible"], 0)
+        self.assertIn("minimum modifier level 35", greater["warning"])
+
     def test_compare_in_headless(self):
         # Compare entries work in headless engines too (used by tests and offline reports)
         xml = self.pob.export_xml()

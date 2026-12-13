@@ -18,4 +18,4 @@ pob2ai = "pob2ai.cli:main"
 include = ["pob2ai*"]
 
 [tool.setuptools.package-data]
-pob2ai = ["lua/*.lua"]
+pob2ai = ["lua/*.lua", "data/*.json"]

@@ -280,6 +280,31 @@ def cmd_advise_affixes(args: argparse.Namespace) -> Any:
     return result
 
 
+def cmd_poe2db_refresh(args: argparse.Namespace) -> Any:
+    from .poe2db import ATTRIBUTION, Poe2DB
+
+    db = Poe2DB()
+    names = args.pages or []
+    if not names:
+        raise SystemExit("poe2db-refresh: name pages, e.g. Rings Talismans Body_Armours_str")
+    return {"pages": db.refresh(names), "attribution": ATTRIBUTION}
+
+
+def cmd_craft_odds(args: argparse.Namespace) -> Any:
+    from .crafting import exalt_odds
+
+    market = None if args.no_prices else Market(league=args.league)
+    pob = _engine_with_build(args)
+    try:
+        result = exalt_odds(pob, args.slot, orb=args.orb, only_type=args.only, base=args.base, item_level=args.ilvl,
+                            targets=args.target, market=market, metric=args.metric)
+    finally:
+        pob.close()
+    result.pop("mods", None)
+    result["groups"] = result["groups"][: args.top]
+    return result
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pob2ai", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -428,6 +453,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--metric", default="CombinedDPS")
     p.add_argument("--top", type=int, default=15)
     p.set_defaults(func=cmd_advise_affixes)
+
+    # Crafting (mod weights: poe2db.tw, CC BY-NC-SA 3.0, cached locally)
+    p = sub.add_parser("poe2db-refresh", help="download poe2db mod pages into the local cache")
+    p.add_argument("pages", nargs="*", help="page names, e.g. Rings Talismans Body_Armours_str_int")
+    p.set_defaults(func=cmd_poe2db_refresh)
+
+    p = sub.add_parser("craft-odds", help="what the next Exalted Orb adds to an item, with odds and value")
+    with_build(p)
+    p.add_argument("--slot", required=True)
+    p.add_argument("--orb", default="Exalted Orb", choices=["Exalted Orb", "Greater Exalted Orb", "Perfect Exalted Orb"])
+    p.add_argument("--only", choices=["Prefix", "Suffix"], help="as with Omen of Sinistral/Dextral Exaltation")
+    p.add_argument("--base", help="a fresh rare of this base instead of the equipped item")
+    p.add_argument("--ilvl", type=int, help="item level (default: the item's)")
+    p.add_argument("--target", action="append", help="mod group or id you want (repeatable)")
+    p.add_argument("--metric", default="CombinedDPS", help="value each outcome by this stat ('' to skip)")
+    p.add_argument("--top", type=int, default=15)
+    p.add_argument("--no-prices", action="store_true")
+    p.add_argument("--league")
+    p.set_defaults(func=cmd_craft_odds)
 
     return parser
 

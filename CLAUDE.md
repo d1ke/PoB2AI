@@ -97,6 +97,25 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   `advisor.rank_uniques(..., market=, budget=)` добавляет `price` и `gainPerDivine`; `advisor.best_value(rows)`.
   CLI: `price NAME…`, `market-refresh`, `advise-uniques BUILD [--metric] [--budget]`.
   Тесты рынка — без сети, на синтетических ответах (`ai/tests/test_market.py`).
+- `ai/pob2ai/poe2db.py` — **веса аффиксов** с poe2db.tw (оценки сообщества): `Poe2DB().page("Talismans")`
+  (разделы `normal`/`essence`/`desecrated`/`corrupted`), `page_for_base(type, subType, tags)` (59 страниц: классы,
+  броня по атрибутам `Body_Armours_str_int`, щиты по тегам `*_shield`), `join_weights` (склейка с модами PoB по
+  имени тира + уровню + типу, семейство как уточнение; совпадение на обычных слотах 100%).
+  Лицензия CC BY-NC-SA 3.0: используем с атрибуцией (`ATTRIBUTION` в каждом результате), некоммерчески, данные
+  **не коммитим** — только локальный кэш `ai/local/cache/poe2db/` (TTL 7 дней, пауза 2 с между запросами,
+  устаревший кэш при ошибке сети). Производные данные, если когда-то распространять, — тоже под CC BY-NC-SA.
+  Breach Genesis-моды попадают в пул PoB через теги баз `genesis_tree_*`, но обычным крафтом не выпадают —
+  в пул шансов берутся только моды из раздела `normal` poe2db.
+- `ai/pob2ai/crafting.py` — **шансы крафта**: `exalt_odds(pob, slot, orb=, only_type=, targets=, metric=, market=)` —
+  распределение мода от следующего Exalted Orb (Greater — мин. уровень мода 35, Perfect — 50; `only_type` как у
+  Omen of Sinistral/Dextral Exaltation), исключая занятые группы и заполненные префиксы/суффиксы; `metric` даёт
+  пользу каждого исхода и `expectedGain`; с рынком — `costPerTry` и наивный `costPerHit` (цена / вероятность).
+  CLI: `craft-odds BUILD --slot … [--orb …] [--only Prefix] [--target GROUP]`, `poe2db-refresh PAGE…`.
+- `ai/pob2ai/data/*.json` + `gamedata.py` — **игровые факты, которых нет в данных PoB**, записанные со скриншотов
+  пользователя. `support_gem_tiers.json`: из какого тира Uncut Support Gem огранивается саппорт (неполная таблица,
+  пополняется; `pobNames` — переименования в игре, напр. «Break Endurance» = PoB «Armour Break»);
+  `gamedata.support_gem_tier(name)`, поле `uncutTier` в `advisor.rank_supports`. Скриншоты сами по себе в чат
+  приходят без файлов — записывай их содержимое в эти JSON, с источником, датой и пометками о полноте.
 - Конфиг: `get_config` / `set_config` (`resistancePenalty`, `enemyLevel`, условия). Импортированные билды часто
   без `resistancePenalty` → PoB берёт эндгеймовые −60%, для персонажа на кампании резисты занижены.
 - Ограничения метрик: нода/предмет с нулевой дельтой DPS/EHP не обязательно бесполезны (лич, реген, AoE,
@@ -208,7 +227,7 @@ notable — 19%, keystone — 29%, асцендансы — 27%.
 | Источник | Что даёт | Доступ | Лицензия / условия |
 |---|---|---|---|
 | Craft of Exile (beta) | веса аффиксов по классам баз (ключи = GGG mod id, джойнятся с `ModItem.lua`), эссенции, омены, сокетаблы, методы крафта, цены | статические `https://beta.craftofexile.com/json/poe2/<ver>/data.json`, `prices.json` | API и лицензии нет → **только с письменного разрешения автора**; иначе ссылкой |
-| poe2db.tw | те же веса (`DropChance`), моды по базам, эссенции, омены, бенч, desecrated | JSON внутри HTML страниц, API нет | CC BY-NC-SA 3.0 → не бандлить, ссылаться |
+| poe2db.tw | те же веса (`DropChance`), моды по базам, эссенции, омены, бенч, desecrated | JSON внутри HTML страниц (`new ModsView({...})`), API нет | CC BY-NC-SA 3.0 → можно использовать и адаптировать с атрибуцией, некоммерчески; производное — под той же лицензией. **Используется** (`poe2db.py`, локальный кэш, не коммитим) |
 | repoe-fork PoE2 | структура модов/баз/уников (веса 0/1) | `https://repoe-fork.github.io/poe2/*.json` | MIT, можно бандлить |
 | poe2wiki Cargo | источники выпадения уников (`drop_text`, `drop_areas`, …), моды, гемы | `https://www.poe2wiki.net/w/api.php?action=cargoquery…` (нужен описательный User-Agent) | CC BY-NC-SA, кэшировать |
 | poe.ninja | текущие цены валюты/уников/эссенций/рун и т.п. (в divine) | `/poe2/api/economy/exchange/current/overview`, `/poe2/api/economy/stash/current/item/overview` | публичны только economy-эндпоинты; свой User-Agent, ETag, кэш ≥30 мин |

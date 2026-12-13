@@ -1,0 +1,53 @@
+{
+  "source": "In-game support gem cutting window (Uncut Support Gem), Path of Exile 2 1.0, screenshots from the user, 2026-12-13",
+  "meaning": "Sections of the window: a support gem is listed under the tier (I, II, ...) of uncut support gem it can be cut from. The game shows several sections; which uncut gem level unlocks which tier is not recorded yet.",
+  "complete": false,
+  "notes": [
+    "Batch 1: tier I as seen on 4 screenshots, tier II only its beginning (A..D). More screenshots will follow.",
+    "Screenshots may not overlap: rows between them can be missing (e.g. between 'Lightning Attunement' and 'Minion Pact I'). The window does not sort strictly alphabetically, so gaps cannot be inferred.",
+    "Not seen in tiers I-II so far: Bleed I/II/III, Life Leech I (the user has Life Leech I socketed, so it exists at some tier or in a missing row).",
+    "All names match PoB's gem data except the in-game rename listed in pobNames."
+  ],
+  "pobNames": {
+    "Break Endurance": "Armour Break"
+  },
+  "tiers": {
+    "1": [
+      "Armour Demolisher I", "Arcane Surge", "Armour Explosion", "Blade Eruption",
+      "Burgeon I", "Battershout", "Breaking Pin", "Brink I",
+      "Brutality I", "Conceal", "Compressed Duration I", "Combo Finisher I",
+      "Cold Attunement", "Chain I", "Corrosion", "Clarity I",
+      "Crescendo I", "Concentrated Area", "Charge Profusion I", "Controlled Destruction",
+      "Coursing Current", "Creeping Chill", "Crystalline Shards", "Dismember I",
+      "Deep Freeze", "Double Barrel I", "Efficiency I", "Elemental Army",
+      "Eroding Sands", "Eternal Flame I", "Execute I", "Expanse",
+      "Escalating Poison", "Elemental Armament I", "Enduring Impact I", "Font of Anger",
+      "Fire Attunement", "Fortress I", "Fist of War I", "Find Weakness",
+      "Galvanising Blades I", "Glorious Carnage", "Heavy Projectiles I", "Heightened Accuracy I",
+      "Hourglass", "Ice Bite I", "Impending Doom", "Impact Shockwave",
+      "Ignite I", "Innervate", "Impaling Blade I", "Imminent Doom",
+      "Infernal Empowerment", "Last Gasp", "Life Drain", "Lightning Attunement",
+      "Minion Pact I", "Meat Shield I", "Mark of Siphoning I", "Magnified Area I",
+      "Multishot I", "Open Wound", "Opening Move", "Overabundance I",
+      "Precision I", "Pin", "Profanity", "Perpetual Charge",
+      "Pursuit I", "Prolonged Duration I", "Pierce I", "Projectile Acceleration",
+      "Quench", "Rearm I", "Rapid Casting I", "Retreat I",
+      "Rage I", "Rapid Attacks I", "Swift Affliction I", "Spell Cascade",
+      "Sacrificial Lamb I", "Steadfast I", "Shattering Parry", "Stomping Ground",
+      "Slow Potency", "Splintering Ice", "Shock", "Stunforged",
+      "Tireless", "Thrill of the Kill I", "Unstable Ground", "Unleash",
+      "Upheaval", "Vanguard I", "Vampirism", "Volatile Shades",
+      "Vitality I", "Withering Touch", "Window of Opportunity I", "Zenith I"
+    ],
+    "2": [
+      "Acrimony", "Accelerated Growth", "Amplification", "Abundant Remnants I",
+      "Adhesive Grenades I", "Ambrosia I", "Ammo Conservation I", "Abiding Hex",
+      "Aftershock I", "Bloodthirst", "Break Endurance", "Brutality II",
+      "Behead I", "Bone Shrapnel", "Bidding I", "Bounty",
+      "Bursting Plague", "Boundless Energy I", "Concoct I", "Crater",
+      "Chain II", "Charged Sparks", "Charge Inhibitor", "Considered Casting",
+      "Cadence", "Danse Macabre", "Durability I", "Double Barrel II",
+      "Direstrike I", "Defy I", "Delayed Gratification", "Deadly Poison I"
+    ]
+  }
+}
