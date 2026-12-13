@@ -1,0 +1,206 @@
+"""Command line interface: `python -m pob2ai <command> ...` (all output is JSON)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from .buildcode import BuildCodeError, decode_build_code, encode_build_code, looks_like_xml
+from .engine import PobEngine, PobEngineDied, PobEngineError
+from .paths import PobPathError
+
+
+def _read_build_arg(value: str) -> str:
+    """BUILD argument: path to .xml / code file, "-" for stdin, or the build code itself. Returns XML."""
+    if value == "-":
+        text = sys.stdin.read()
+    elif Path(value).is_file():
+        text = Path(value).read_text(encoding="utf-8")
+    else:
+        text = value
+    return text if looks_like_xml(text) else decode_build_code(text)
+
+
+def _fields(args: argparse.Namespace) -> Any:
+    if getattr(args, "all", False):
+        return "all"
+    if getattr(args, "fields", None):
+        return [f.strip() for f in args.fields.split(",") if f.strip()]
+    return None
+
+
+def _read_text(value: str) -> str:
+    return sys.stdin.read() if value == "-" else Path(value).read_text(encoding="utf-8")
+
+
+def _engine_with_build(args: argparse.Namespace) -> PobEngine:
+    pob = PobEngine().start()
+    if getattr(args, "build", None):
+        pob.load_build(xml=_read_build_arg(args.build))
+    return pob
+
+
+def cmd_setup(args: argparse.Namespace) -> Any:
+    from .luajit_setup import setup_luajit
+
+    exe = setup_luajit(force=args.force)
+    return {"luajit": str(exe)}
+
+
+def cmd_info(args: argparse.Namespace) -> Any:
+    with PobEngine() as pob:
+        return pob.info
+
+
+def cmd_decode(args: argparse.Namespace) -> Any:
+    sys.stdout.write(_read_build_arg(args.build))
+    return None
+
+
+def cmd_encode(args: argparse.Namespace) -> Any:
+    sys.stdout.write(encode_build_code(_read_text(args.xml)) + "\n")
+    return None
+
+
+def cmd_summary(args: argparse.Namespace) -> Any:
+    pob = _engine_with_build(args)
+    try:
+        return pob.summary(raw_items=args.raw)
+    finally:
+        pob.close()
+
+
+def cmd_stats(args: argparse.Namespace) -> Any:
+    pob = _engine_with_build(args)
+    try:
+        return pob.stats(_fields(args))
+    finally:
+        pob.close()
+
+
+def cmd_what_if(args: argparse.Namespace) -> Any:
+    variants: list[dict] = []
+    if args.variants:
+        variants.extend(json.loads(_read_text(args.variants)))
+    for item_file in args.item or []:
+        item: dict[str, Any] = {"raw": _read_text(item_file)}
+        if args.slot:
+            item["slot"] = args.slot
+        variants.append({"label": Path(item_file).name, "item": item})
+    for node in args.add_node or []:
+        variants.append({"label": f"+{node}", "add_nodes": [node]})
+    for node in args.remove_node or []:
+        variants.append({"label": f"-{node}", "remove_nodes": [node]})
+    if not variants:
+        raise SystemExit("what-if: give --variants, --item, --add-node or --remove-node")
+    pob = _engine_with_build(args)
+    try:
+        return pob.what_if(variants, _fields(args))
+    finally:
+        pob.close()
+
+
+def cmd_uniques(args: argparse.Namespace) -> Any:
+    pob = _engine_with_build(args)
+    try:
+        return pob.search_uniques(args.query, args.type, args.slot, args.limit, raw=args.raw)
+    finally:
+        pob.close()
+
+
+def cmd_nodes(args: argparse.Namespace) -> Any:
+    pob = _engine_with_build(args)
+    try:
+        return pob.find_nodes(args.query, args.type, reachable=args.reachable, limit=args.limit)
+    finally:
+        pob.close()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="pob2ai", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def with_build(p: argparse.ArgumentParser, required: bool = True) -> None:
+        help_text = "build: path to .xml or code file, '-' for stdin, or a build code"
+        if required:
+            p.add_argument("build", help=help_text)
+        else:
+            p.add_argument("--build", help=help_text)
+
+    def with_fields(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--fields", help="comma-separated output fields (default: PoB comparison stats)")
+        p.add_argument("--all", action="store_true", help="return every scalar output field")
+
+    p = sub.add_parser("setup", help="prepare repo-local LuaJIT for PoB (Windows)")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_setup)
+
+    p = sub.add_parser("info", help="engine and data versions")
+    p.set_defaults(func=cmd_info)
+
+    p = sub.add_parser("decode", help="build code -> XML")
+    p.add_argument("build")
+    p.set_defaults(func=cmd_decode)
+
+    p = sub.add_parser("encode", help="build XML file -> build code")
+    p.add_argument("xml", help="path to XML file or '-'")
+    p.set_defaults(func=cmd_encode)
+
+    p = sub.add_parser("summary", help="class, skills, items, tree of a build")
+    with_build(p)
+    p.add_argument("--raw", action="store_true", help="include raw item text")
+    p.set_defaults(func=cmd_summary)
+
+    p = sub.add_parser("stats", help="calculated stats of a build")
+    with_build(p)
+    with_fields(p)
+    p.set_defaults(func=cmd_stats)
+
+    p = sub.add_parser("what-if", help="stat deltas of hypothetical changes")
+    with_build(p)
+    with_fields(p)
+    p.add_argument("--variants", help="JSON file with a list of variants (see PobEngine.what_if)")
+    p.add_argument("--item", action="append", help="file with item text to equip (repeatable)")
+    p.add_argument("--slot", help="slot for --item (default: item's primary slot)")
+    p.add_argument("--add-node", action="append", help="passive node id or name, with path (repeatable)")
+    p.add_argument("--remove-node", action="append", help="allocated node id or name (repeatable)")
+    p.set_defaults(func=cmd_what_if)
+
+    p = sub.add_parser("uniques", help="search unique items")
+    with_build(p, required=False)
+    p.add_argument("--query", help="substring of name, base or mod text")
+    p.add_argument("--type", help="item type, e.g. Ring, Helmet, 'Body Armour'")
+    p.add_argument("--slot", help="only items valid for this slot")
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--raw", action="store_true", help="include raw item text")
+    p.set_defaults(func=cmd_uniques)
+
+    p = sub.add_parser("nodes", help="search passive tree nodes")
+    with_build(p, required=False)
+    p.add_argument("--query", help="substring of node name or stat text")
+    p.add_argument("--type", help="Normal, Notable, Keystone, ...")
+    p.add_argument("--reachable", action="store_true", help="only allocated or reachable nodes")
+    p.add_argument("--limit", type=int, default=50)
+    p.set_defaults(func=cmd_nodes)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    args = build_parser().parse_args(argv)
+    try:
+        result = args.func(args)
+    except (PobEngineError, PobEngineDied, PobPathError, BuildCodeError) as exc:
+        json.dump({"error": str(exc)}, sys.stderr, ensure_ascii=False)
+        sys.stderr.write("\n")
+        return 1
+    if result is not None:
+        json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
+    return 0
