@@ -178,7 +178,8 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   `rank_affixes`; рынок/крафт — `price`, `rates`, `exalt_odds`; окно — `gui_info`, `gui_open_build`,
   `gui_propose`/`gui_propose_batch` (`source`: `window` — изменения к копии открытого билда, `headless` — рабочий
   билд сервера как есть; стандартная метка, `expect_class`/`expect_level`; рабочий билд после предложений
-  восстанавливается), `gui_compare_list`/`gui_compare_remove`/`gui_compare_clear`, `gui_screenshot` (JPEG как
+  восстанавливается), `gui_compare_list`/`gui_compare_remove`/`gui_compare_clear`, `gui_compare_show` (вкладка Compare и вариант в окне),
+  `gui_screenshot` (JPEG как
   MCP image), `gui_text_width` (ширины текстов в px через `text_width` окна; `PobEngine.text_width`). Предмет можно задать именем уника: `{"unique": "Andvarius", "slot": "Ring 1"}`. `discard_unsaved` в
   `gui_open_build` — только с явного согласия пользователя (так написано в схеме и в `instructions`).
   Новый метод библиотеки, полезный агентам, — добавляй и в `Toolbox`/`mcp_server.py` (+ тест).

@@ -453,6 +453,19 @@ def build_server(toolbox: Toolbox | None = None) -> MCPServer:
         """Remove every agent comparison ('AI ...' labels) from the Compare tab; the user's own ones stay."""
         return box.gui_compare_clear(wait)
 
+    @tool("Show a Compare view in the PoB window", WINDOW)
+    def gui_compare_show(
+        view: Annotated[Literal["summary", "tree", "skills", "items", "calcs", "config"] | None,
+                        Field(description="Compare sub-tab to show; omit to keep the current one")] = None,
+        index: Annotated[int | None, Field(description="entry to select, index from gui_compare_list")] = None,
+        label: Annotated[str | None, Field(description="entry to select, exact label")] = None,
+        wait: Wait = 0.0,
+    ) -> dict:
+        """Switch the PoB window to its Compare tab: a sub-tab (summary, tree, skills, items, calcs, config) and/or the
+        comparison to select. Only changes what the window shows, not the build. Use it before gui_screenshot to
+        check a proposal; Skills, Items and Config show only the differences by default."""
+        return box.gui_compare_show(view, index, label, wait)
+
     @tool("Screenshot of the PoB window", READ)
     def gui_screenshot(wait: Wait = 0.0) -> list:
         """A JPEG screenshot of the PoB window (to check how a proposal or the UI looks), plus its file path."""

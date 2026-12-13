@@ -735,6 +735,13 @@ class Toolbox:
         with self._lock:
             return self._gui_call(lambda gui: gui.compare_clear(), wait)
 
+    def gui_compare_show(self, view: str | None = None, index: int | None = None, label: str | None = None,
+                         wait: float = 0.0) -> dict[str, Any]:
+        if index is not None and label is not None:
+            raise ToolboxError("pass index or label, not both")
+        with self._lock:
+            return self._gui_call(lambda gui: gui.compare_show(view=view, index=index, label=label), wait)
+
     def gui_text_width(self, texts: list[str], height: int = 16, font: str = "VAR", wait: float = 0.0) -> dict[str, Any]:
         if not texts:
             raise ToolboxError("texts is empty")

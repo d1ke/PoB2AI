@@ -335,6 +335,15 @@ class ToolboxWindowTest(HarnessTestCase):
         self.assertEqual([l for l in labels if l.startswith("AI")], [l for l in labels if l.endswith("only one")])
         self.assertIn("My own comparison", labels)
 
+    def test_compare_show(self):
+        added = self.box.gui_propose_batch([{"comment": "show me", "changes": [{"item": {"raw": RING}}]}])
+        label = added["results"][0]["label"]
+        shown = self.box.gui_compare_show(view="items", label=label)
+        self.assertEqual((shown["view"], shown["label"]), ("items", label))
+        self.assertEqual(self.box.gui_compare_show(view="skills")["view"], "skills")
+        with self.assertRaises(ToolboxError):
+            self.box.gui_compare_show(index=1, label=label)
+
     def test_text_width(self):
         out = self.box.gui_text_width(["AI [      5 ex]", "x"])
         self.assertEqual((out["height"], out["font"]), (16, "VAR"))
@@ -360,7 +369,7 @@ EXPECTED_TOOLS = {
     "export_build", "search_uniques", "find_nodes", "rank_uniques", "rank_nodes", "rank_supports",
     "best_support_set", "rank_affixes", "price", "rates", "exalt_odds", "gui_info", "gui_open_build",
     "gui_propose", "gui_propose_batch", "gui_compare_list", "gui_compare_remove", "gui_compare_clear",
-    "gui_screenshot", "gui_text_width",
+    "gui_screenshot", "gui_text_width", "gui_compare_show",
 }
 # A 1x1 JPEG
 TINY_JPEG = bytes.fromhex(
