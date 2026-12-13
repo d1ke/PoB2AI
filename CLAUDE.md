@@ -38,7 +38,8 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
 
 - `ai/pob2ai/lua/methods.lua` — **методы движка** (общие для headless и GUI): `info`, `new_build`,
   `load_build`, `export_build`, `summary`, `stats`, `set_level`, `add_skill`, `set_main_skill`, `equip_item`,
-  `allocate_nodes`, `deallocate_nodes`, `what_if`, `search_uniques`, `find_nodes`,
+  `allocate_nodes`, `deallocate_nodes`, `what_if`, `search_uniques`, `find_nodes`, `rank_supports`, `affix_values`,
+  `replace_gem`, `open_build`, `get_config`/`set_config`,
   `compare_add`/`compare_list`/`compare_remove`/`compare_clear`.
   `what_if` — пакет вариантов (предмет в слот / ноды с путём / снятие нод) через `calcs.getMiscCalculator`,
   билд не меняется; ошибка одного варианта не ломает остальные.
@@ -77,7 +78,15 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
 - GUI из репозитория: `runtime\Path{space}of{space}Building-PoE2.exe` (имя файла в репо буквально с `{space}`),
   рабочая папка — корень репо. Проверка связи: `python -m pob2ai gui-info`.
 - `ai/pob2ai/advisor.py` — поиски улучшений поверх движка: `rank_uniques` (все уники по слотам, с фильтром по
-  уровню и атрибутам), `rank_nodes` (достижимые ноды, выгода на очко). Запускать на headless-движке.
+  уровню и атрибутам), `rank_nodes` (достижимые ноды, выгода на очко), `rank_supports` (саппорты для группы:
+  лучшая замена текущего саппорта vs добавление, цена Lineage-гемов), `rank_affixes` (ценность каждого аффикса,
+  который может выпасть на базе слота, лучший тир по группе до ilvl; `base=` — свежая база). Запускать на headless.
+  Методы движка: `rank_supports` (правило PoE2 «один саппорт на семейство» `gemFamily`: гем того же семейства
+  только заменяет его; у саппортов в данных нет требований уровня, тир — по I–V в имени), `affix_values`
+  (занятые группы и число префиксов/суффиксов предмета определяются сопоставлением текста — приблизительно),
+  `replace_gem`, правка предмета — `PobEngine.add_item_mod(slot, lines)` (диапазоны → ролл `roll`).
+  Изменения для предложений: `{"gem": {name, replaces}}`, `{"add_mod": {slot, lines}}` (см. `apply_change`).
+  CLI: `advise-supports BUILD`, `advise-affixes BUILD --slot … [--base …] [--ilvl …]`.
 - `ai/pob2ai/market.py` — **цены** (poe.ninja, только economy-эндпоинты): `Market().unique_price("Title, Base")`,
   `currency_price(name)` (валюта, эссенции, руны, омены…), `rates()` (exalted/chaos за divine), `price_item(summary)`.
   Цены в divine + exalted; лига — текущая софткор-лига poe.ninja (или `league=`/`POB2AI_LEAGUE`).
