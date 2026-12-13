@@ -3254,7 +3254,12 @@ function CompareTabClass:DrawSummary(vp, compareEntry)
 	local primaryActor = primaryMinionSkill and primaryEnvMain.minion or primaryEnvMain.player
 	local compareActor = compareMinionSkill and compareEnvMain.minion or compareEnvMain.player
 
-	drawY = self:DrawStatList(drawY, displayStats, primaryOutput, compareOutput, primaryActor, compareActor, col1, col4, col2R, col3R)
+	-- Cursor relative to the stat list viewport, for the row hover highlight
+	local cursorX, cursorY = GetCursorPos()
+	cursorX, cursorY = cursorX - vp.x, cursorY - (vp.y + headerReserve)
+	local listCursorY = (cursorX >= 0 and cursorX < vp.width and cursorY >= 0 and cursorY < scrollViewH) and cursorY or nil
+
+	drawY = self:DrawStatList(drawY, displayStats, primaryOutput, compareOutput, primaryActor, compareActor, col1, col4, col2R, col3R, vp.width, listCursorY)
 
 	-- ========================================
 	-- Compare Power Report section
@@ -3344,8 +3349,27 @@ function CompareTabClass:DrawSummary(vp, compareEntry)
 end
 
 
-function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compareOutput, primaryActor, compareActor, col1, col4, col2R, col3R)
+function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compareOutput, primaryActor, compareActor, col1, col4, col2R, col3R, rowWidth, cursorY)
 	local lineHeight = 16
+
+	-- Row backgrounds: alternate shades within each section (restarting after a spacer) and a highlight
+	-- under the cursor, so a stat's name, values and difference are easy to follow across the columns
+	local rowIndex = 0
+	local function drawRowBackground()
+		rowIndex = rowIndex + 1
+		if not rowWidth then
+			return
+		end
+		if cursorY and cursorY >= drawY and cursorY < drawY + lineHeight + 1 then
+			SetDrawColor(0.22, 0.22, 0.22)
+		elseif rowIndex % 2 == 0 then
+			SetDrawColor(0.12, 0.12, 0.12)
+		else
+			return
+		end
+		DrawImage(nil, 4, drawY, rowWidth - 8, lineHeight + 1)
+		SetDrawColor(1, 1, 1)
+	end
 
 	-- Get skill flags from each build's selected actor (player, or minion when the
 	-- top-section "Skill:" is a minion skill) for stat filtering
@@ -3356,6 +3380,7 @@ function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compar
 		if not statData.stat and not statData.label then
 			-- Empty entry = section spacer (matches sidebar behavior)
 			drawY = drawY + 6
+			rowIndex = 0
 		elseif statData.stat == "SkillDPS" then
 			-- Skip: multi-row SkillDPS doesn't fit compare layout
 		elseif statData.hideStat then
@@ -3409,6 +3434,7 @@ function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compar
 				end
 
 				-- Draw stat row
+				drawRowBackground()
 				local labelColor = statData.color or "^7"
 				DrawString(col1, drawY, "LEFT", lineHeight, "VAR", labelColor .. (statData.label or statData.stat))
 				DrawString(col2R, drawY, "RIGHT_X", lineHeight, "VAR", "^7" .. primaryStr)
@@ -3425,6 +3451,7 @@ function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compar
 				local valStr = statData.val or ""
 				local primaryShown = statData.condFunc(primaryOutput)
 				local compareShown = statData.condFunc(compareOutput)
+				drawRowBackground()
 				DrawString(col1, drawY, "LEFT", lineHeight, "VAR", labelColor .. statData.label)
 				DrawString(col2R, drawY, "RIGHT_X", lineHeight, "VAR", "^7" .. (primaryShown and valStr or "-"))
 				DrawString(col3R, drawY, "RIGHT_X", lineHeight, "VAR", colorCodes.WARNING .. (compareShown and valStr or "-"))
