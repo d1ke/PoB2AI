@@ -172,6 +172,27 @@ def cmd_propose(args: argparse.Namespace) -> Any:
         gui.close()
 
 
+def cmd_propose_batch(args: argparse.Namespace) -> Any:
+    """Several proposals with one GUI connection and one headless engine."""
+    from .engine import propose_to_gui
+
+    proposals = json.loads(_read_text(args.file))
+    gui = PobEngine.connect_gui(wait=args.wait)
+    try:
+        with PobEngine() as headless:
+            results = []
+            for i, proposal in enumerate(proposals):
+                show = args.show_last and i == len(proposals) - 1
+                try:
+                    results.append(propose_to_gui(gui, proposal["label"], proposal["changes"], headless=headless,
+                                                  show=show, fields=_fields(args)))
+                except PobEngineError as exc:
+                    results.append({"label": proposal["label"], "error": str(exc)})
+            return results
+    finally:
+        gui.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pob2ai", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -260,6 +281,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     with_fields(p)
     p.set_defaults(func=cmd_propose)
+
+    p = sub.add_parser("propose-batch", help="several proposals from a JSON list of {label, changes}")
+    p.add_argument("file", help="JSON file: [{\"label\": ..., \"changes\": [...]}, ...]")
+    p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
+    p.add_argument("--show-last", action="store_true", help="switch the window to Compare on the last proposal")
+    with_fields(p)
+    p.set_defaults(func=cmd_propose_batch)
 
     return parser
 

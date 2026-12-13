@@ -115,6 +115,27 @@ class GuiBridgeTest(unittest.TestCase):
         remaining = self.gui.compare_clear()
         self.assertEqual([e["label"] for e in remaining], ["My own comparison"])
 
+    def test_cli_propose_batch(self):
+        import os
+        import sys
+
+        batch = [
+            {"label": "ring one", "changes": [{"item": {"raw": RING, "slot": "Ring 1"}}]},
+            {"label": "ring two", "changes": [{"item": {"raw": RING, "slot": "Ring 2"}}]},
+        ]
+        batch_file = Path(self.tmp.name) / "batch.json"
+        batch_file.write_text(json.dumps(batch), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, "-m", "pob2ai", "propose-batch", str(batch_file), "--fields", "Life"],
+            cwd=TESTS_DIR.parent, capture_output=True, text=True, encoding="utf-8", timeout=300,
+            env={**os.environ, "POB2AI_GUI_INFO": str(self.info_file)},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        results = json.loads(proc.stdout)
+        self.assertEqual([r["label"] for r in results], ["AI: ring one", "AI: ring two"])
+        self.assertTrue(all(r["delta"]["Life"] > 0 for r in results))
+        self.assertEqual(sum(e["ai"] for e in self.gui.compare_list()), 2)
+
     def test_reconnect_after_close(self):
         second = PobEngine.connect_gui(self.info_file)
         self.assertTrue(second.running)
