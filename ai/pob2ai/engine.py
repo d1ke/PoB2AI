@@ -333,6 +333,31 @@ class PobEngine:
         """
         return self.call("what_if", variants=variants, **_fields_param(fields))
 
+    def rank_supports(
+        self, group: int | None = None, fields: Iterable[str] | str | None = None,
+        mode: str = "both", include_lineage: bool = True,
+    ) -> dict:
+        """Raw support gem evaluation for a socket group (see advisor.rank_supports for a ranked view)."""
+        params: dict[str, Any] = {"mode": mode, "include_lineage": include_lineage, **_fields_param(fields)}
+        if group is not None:
+            params["group"] = group
+        return self.call("rank_supports", **params)
+
+    def affix_values(
+        self, slot: str, base: str | None = None, item_level: int | None = None, tiers: str = "best",
+        types: list[str] | None = None, fields: Iterable[str] | str | None = None,
+    ) -> dict:
+        """What each affix that can roll on the slot's base adds to the build (best tier per group by default).
+        base: evaluate a fresh rare of that base instead of the equipped item."""
+        params: dict[str, Any] = {"slot": slot, "tiers": tiers, **_fields_param(fields)}
+        if base:
+            params["base"] = base
+        if item_level:
+            params["item_level"] = item_level
+        if types:
+            params["types"] = types
+        return self.call("affix_values", **params)
+
     def get_config(self, names: Iterable[str] | None = None) -> dict:
         """Config tab inputs: {"values": set inputs, "defaults": PoB defaults of unset ones}."""
         return self.call("get_config", **({"vars": list(names)} if names else {}))
@@ -397,6 +422,26 @@ class PobEngine:
             params["slot"] = slot
         return self.call("equip_item", **params)
 
+    def replace_gem(
+        self, gem: str, group: int | None = None, replaces: str | None = None, index: int | None = None,
+        level: int | None = None, quality: int | None = None,
+    ) -> dict:
+        """Put a gem into a socket group (headless): swap out `replaces`, or set slot `index`, or append."""
+        params: dict[str, Any] = {"gem": gem}
+        for key, value in (("group", group), ("replaces", replaces), ("index", index), ("level", level), ("quality", quality)):
+            if value is not None:
+                params[key] = value
+        return self.call("replace_gem", **params)
+
+    def add_item_mod(self, slot: str, lines: list[str], roll: float = 0.5) -> dict:
+        """Add an explicit mod (e.g. a crafted affix) to the item in a slot (headless).
+        Ranges like "(28-40)" are rolled at `roll` (0 = min, 1 = max)."""
+        item = self.summary(raw_items=True)["items"].get(slot)
+        if not item:
+            raise PobEngineError(f"no item equipped in {slot}")
+        raw = item["raw"].rstrip("\n") + "\n" + "\n".join(resolve_ranges(line, roll) for line in lines)
+        return self.equip_item(raw, slot=slot)
+
     def allocate_nodes(self, nodes: list[int | str]) -> list[dict]:
         return self.call("allocate_nodes", nodes=nodes)
 
@@ -447,7 +492,9 @@ class PobEngine:
     # -- applying changes ---------------------------------------------------
 
     def apply_change(self, change: dict) -> None:
-        """Apply one change, in the same shape as a what_if variant, to the build (headless only)."""
+        """Apply one change to the build (headless only). Keys (any combination):
+        item {raw, slot}, add_nodes [...], remove_nodes [...], skill "<paste text>",
+        gem {name, group?, replaces? | index?, level?, quality?}, add_mod {slot, lines [...], roll?}."""
         if "item" in change:
             item = change["item"]
             self.equip_item(item["raw"], slot=item.get("slot"), normalise=item.get("normalise", False))
@@ -457,6 +504,13 @@ class PobEngine:
             self.deallocate_nodes(change["remove_nodes"])
         if change.get("skill"):
             self.add_skill(change["skill"])
+        if "gem" in change:
+            gem = change["gem"]
+            self.replace_gem(gem["name"], group=gem.get("group"), replaces=gem.get("replaces"), index=gem.get("index"),
+                             level=gem.get("level"), quality=gem.get("quality"))
+        if "add_mod" in change:
+            mod = change["add_mod"]
+            self.add_item_mod(mod["slot"], mod["lines"], roll=mod.get("roll", 0.5))
 
 
 def propose_to_gui(
@@ -480,6 +534,19 @@ def propose_to_gui(
         if own:
             engine.close()
     return gui.compare_add(variant_xml, label, show=show, fields=fields)
+
+
+_RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")
+
+
+def resolve_ranges(line: str, roll: float = 0.5) -> str:
+    """"Adds (1-3) to (28-40) Lightning Damage" -> "Adds 2 to 34 Lightning Damage" (roll 0.5)."""
+    def pick(m: re.Match) -> str:
+        lo, hi = float(m.group(1)), float(m.group(2))
+        value = lo + (hi - lo) * roll
+        decimals = "." in m.group(1) or "." in m.group(2)
+        return f"{value:.1f}" if decimals else str(int(round(value)))
+    return _RANGE.sub(pick, line)
 
 
 def _fields_param(fields: Iterable[str] | str | None) -> dict[str, Any]:

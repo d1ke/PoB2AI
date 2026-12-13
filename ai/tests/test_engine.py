@@ -240,6 +240,50 @@ class RealBuildTest(unittest.TestCase):
         self.assertEqual(len(cheap), len(unpriced))
         self.assertEqual([r["name"] for r in best_value(priced)], [r["name"] for r in top_rows][:10])
 
+    def test_support_ranking_and_gem_swap(self):
+        from pob2ai.advisor import rank_supports
+
+        raw = self.pob.rank_supports(fields=["CombinedDPS"])
+        self.assertEqual(raw["skill"], "Shred")
+        self.assertEqual({c["gem"] for c in raw["current"]}, {"Life Leech I", "Crescendo I"})
+        families = {c["family"]: c["index"] for c in raw["current"]}
+        for row in raw["rows"]:
+            # One support per family: a gem of a family already in the group only replaces that gem
+            if row.get("family") in families:
+                self.assertEqual((row["action"], row["index"]), ("replace", families[row["family"]]), row["gem"])
+        ranked = rank_supports(self.pob)
+        gains = [r["replaceGain"] for r in ranked["rows"] if r["replaceGain"] is not None]
+        self.assertEqual(gains, sorted(gains, reverse=True))
+        bleed = next(r for r in ranked["rows"] if r["gem"] == "Bleed III")
+        predicted = bleed["bestReplace"]["delta"]["CombinedDPS"]
+        before = self.pob.stats(["CombinedDPS"])["CombinedDPS"]
+        # The searches leave the build as it was
+        self.assertEqual([g["name"] for g in self.pob.summary()["socketGroups"][0]["gems"]],
+                         ["Shred", "Life Leech I", "Crescendo I"])
+        group = self.pob.replace_gem("Bleed III", replaces=bleed["bestReplace"]["replaces"])
+        self.assertIn("Bleed III", [g["name"] for g in group["gems"]])
+        self.assertAlmostEqual(self.pob.stats(["CombinedDPS"])["CombinedDPS"] - before, predicted, places=6)
+
+    def test_affix_values_and_added_mod(self):
+        from pob2ai.advisor import rank_affixes
+
+        result = rank_affixes(self.pob, "Weapon 1")
+        counts = result["affixCounts"]
+        self.assertLessEqual(counts["Prefix"], 3)
+        self.assertLessEqual(counts["Suffix"], 3)
+        dps = [r["delta"].get("CombinedDPS", 0) for r in result["rows"]]
+        self.assertEqual(dps, sorted(dps, reverse=True))
+        top = result["rows"][0]
+        self.assertLessEqual(top["level"], result["itemLevel"])
+        before = self.pob.stats(["CombinedDPS"])["CombinedDPS"]
+        self.pob.add_item_mod("Weapon 1", top["lines"])
+        gained = self.pob.stats(["CombinedDPS"])["CombinedDPS"] - before
+        self.assertAlmostEqual(gained, top["delta"]["CombinedDPS"], delta=abs(top["delta"]["CombinedDPS"]) * 0.05)
+        # A fresh base can be evaluated too (no item needed in the slot)
+        fresh = self.pob.affix_values("Ring 1", base="Ruby Ring", item_level=60, fields=["Life"])
+        self.assertTrue(fresh["rows"])
+        self.assertEqual(fresh["itemLevel"], 60)
+
     def test_compare_in_headless(self):
         # Compare entries work in headless engines too (used by tests and offline reports)
         xml = self.pob.export_xml()

@@ -251,6 +251,35 @@ def cmd_advise_uniques(args: argparse.Namespace) -> Any:
     return out
 
 
+def cmd_advise_supports(args: argparse.Namespace) -> Any:
+    from .advisor import rank_supports
+
+    market = None if args.no_prices else Market(league=args.league)
+    pob = _engine_with_build(args)
+    try:
+        result = rank_supports(pob, group=args.group, metric=args.metric, market=market,
+                               include_lineage=not args.no_lineage)
+    finally:
+        pob.close()
+    result["rows"] = result["rows"][: args.top]
+    return result
+
+
+def cmd_advise_affixes(args: argparse.Namespace) -> Any:
+    from .advisor import rank_affixes
+
+    pob = _engine_with_build(args)
+    try:
+        result = rank_affixes(pob, args.slot, metric=args.metric, base=args.base, item_level=args.ilvl,
+                              tiers="all" if args.all_tiers else "best")
+    finally:
+        pob.close()
+    for row in result["rows"]:
+        row.pop("stats", None)
+    result["rows"] = result["rows"][: args.top]
+    return result
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pob2ai", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -379,6 +408,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-prices", action="store_true", help="skip poe.ninja")
     p.add_argument("--league")
     p.set_defaults(func=cmd_advise_uniques)
+
+    p = sub.add_parser("advise-supports", help="rank support gems for a skill group")
+    with_build(p)
+    p.add_argument("--group", type=int, help="socket group index (default: main skill)")
+    p.add_argument("--metric", default="CombinedDPS")
+    p.add_argument("--top", type=int, default=15)
+    p.add_argument("--no-lineage", action="store_true", help="skip lineage supports")
+    p.add_argument("--no-prices", action="store_true", help="skip poe.ninja (prices of lineage gems)")
+    p.add_argument("--league")
+    p.set_defaults(func=cmd_advise_supports)
+
+    p = sub.add_parser("advise-affixes", help="value of each affix that can roll on a slot's base")
+    with_build(p)
+    p.add_argument("--slot", required=True, help="e.g. 'Ring 1', 'Body Armour', 'Weapon 1'")
+    p.add_argument("--base", help="evaluate a fresh rare of this base instead of the equipped item")
+    p.add_argument("--ilvl", type=int, help="item level cap for affix tiers (default: the item's level, else 82)")
+    p.add_argument("--all-tiers", action="store_true", help="every tier, not only the best per group")
+    p.add_argument("--metric", default="CombinedDPS")
+    p.add_argument("--top", type=int, default=15)
+    p.set_defaults(func=cmd_advise_affixes)
 
     return parser
 

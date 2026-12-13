@@ -170,3 +170,65 @@ def summarize_rows(rows: list[dict], base: dict[str, Any], metric: str, top: int
         lines.append(f"{where}{r['name']}  {metric} {d.get(metric, 0):+.1f} ({pct(d, base, metric):+.0f}%)"
                      + (f"; {extra}" if extra else "") + price)
     return lines
+
+
+def rank_supports(
+    pob: PobEngine,
+    group: int | None = None,
+    metric: str = "CombinedDPS",
+    fields: list[str] | None = None,
+    include_lineage: bool = True,
+    market: "Market | None" = None,
+) -> dict:
+    """Support gems for a skill group, one row per gem, best first.
+
+    Row: gem, family, tier, lineage, bestReplace {replaces, delta} (swap with the support it beats most),
+    add {delta} (if the skill gem has a free socket), gain (best of the two by metric), price (lineage gems,
+    with a market). Also returns base stats and the current supports with their value.
+    """
+    fields = fields or ["CombinedDPS", "Life", "TotalEHP"]
+    if metric not in fields:
+        fields = [metric, *fields]
+    raw = pob.rank_supports(group=group, fields=fields, include_lineage=include_lineage)
+    by_gem: dict[str, dict] = {}
+    for row in raw["rows"]:
+        entry = by_gem.setdefault(row["gem"], {
+            "gem": row["gem"], "family": row.get("family"), "tier": row.get("tier"),
+            "lineage": bool(row.get("lineage")), "usedElsewhere": bool(row.get("usedElsewhere")),
+            "bestReplace": None, "add": None,
+        })
+        gain = row["delta"].get(metric, 0)
+        if row["action"] == "add":
+            entry["add"] = {"delta": row["delta"]}
+        elif entry["bestReplace"] is None or gain > entry["bestReplace"]["delta"].get(metric, 0):
+            entry["bestReplace"] = {"replaces": row["replaces"], "delta": row["delta"]}
+    rows = []
+    for entry in by_gem.values():
+        options = [o for o in (entry["bestReplace"], entry["add"]) if o]
+        entry["gain"] = max(o["delta"].get(metric, 0) for o in options) if options else 0
+        entry["replaceGain"] = entry["bestReplace"]["delta"].get(metric, 0) if entry["bestReplace"] else None
+        if market is not None and entry["lineage"]:
+            price = market.currency_price(entry["gem"])
+            entry["price"] = price.to_dict() if price else None
+        rows.append(entry)
+    rows.sort(key=lambda r: (r["replaceGain"] if r["replaceGain"] is not None else r["gain"]), reverse=True)
+    return {"skill": raw["skill"], "group": raw["group"], "base": raw["base"], "current": raw["current"], "rows": rows}
+
+
+def rank_affixes(
+    pob: PobEngine,
+    slot: str,
+    metric: str = "CombinedDPS",
+    base: str | None = None,
+    item_level: int | None = None,
+    fields: list[str] | None = None,
+    tiers: str = "best",
+) -> dict:
+    """Affixes that can roll on a slot's base, by what they add to the build (best first)."""
+    fields = fields or ["CombinedDPS", "Life", "TotalEHP", "FireResist", "ColdResist", "LightningResist", "ChaosResist"]
+    if metric not in fields:
+        fields = [metric, *fields]
+    result = pob.affix_values(slot, base=base, item_level=item_level, tiers=tiers, fields=fields)
+    result["rows"].sort(key=lambda r: r["delta"].get(metric, 0), reverse=True)
+    result["metric"] = metric
+    return result

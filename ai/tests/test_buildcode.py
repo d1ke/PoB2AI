@@ -37,5 +37,16 @@ class BuildCodeTest(unittest.TestCase):
         self.assertFalse(looks_like_xml(encode_build_code(XML)))
 
 
+class ResolveRangesTest(unittest.TestCase):
+    def test_rolls(self):
+        from pob2ai.engine import resolve_ranges
+
+        self.assertEqual(resolve_ranges("Adds (1-3) to (28-40) Lightning Damage"), "Adds 2 to 34 Lightning Damage")
+        self.assertEqual(resolve_ranges("+(30-39) to maximum Life", 1), "+39 to maximum Life")
+        self.assertEqual(resolve_ranges("+(30-39) to maximum Life", 0), "+30 to maximum Life")
+        self.assertEqual(resolve_ranges("(0.5-1.5)% of Damage Leeched", 0.5), "1.0% of Damage Leeched")
+        self.assertEqual(resolve_ranges("10% increased Attack Speed"), "10% increased Attack Speed")
+
+
 if __name__ == "__main__":
     unittest.main()

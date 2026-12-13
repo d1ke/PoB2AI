@@ -581,6 +581,336 @@ function methods.shutdown()
 	return { bye = true }
 end
 
+-- ---------------------------------------------------------------------------
+-- Support gems: what would each compatible support do for a skill group
+-- ---------------------------------------------------------------------------
+
+local ROMAN = { I = 1, II = 2, III = 3, IV = 4, V = 5 }
+local function gemTier(gemData)
+	return ROMAN[(gemData.name or ""):match(" ([IV]+)$") or ""]
+end
+
+-- Temporarily put gemData into gemList[index] (as PoB's gem dropdown does), or disable the gem there
+-- (gemData = false), run fn, restore
+local function withGem(gemList, index, gemData, fn)
+	local inst = gemList[index]
+	local saved
+	if inst then
+		saved = { gemData = inst.gemData, level = inst.level, displayEffect = inst.displayEffect, enabled = inst.enabled }
+	else
+		gemList[index] = {
+			level = gemData.naturalMaxLevel, quality = build.skillsTab.defaultGemQuality or 0, count = 1,
+			enabled = true, enableGlobal1 = true, enableGlobal2 = true,
+			gemId = gemData.id, nameSpec = gemData.name, skillId = gemData.grantedEffectId,
+		}
+		inst = gemList[index]
+	end
+	if gemData then
+		inst.level = build.skillsTab:ProcessGemLevel(gemData)
+		inst.gemData = gemData
+		inst.displayEffect = nil
+		inst.enabled = true
+	else
+		inst.enabled = false
+	end
+	local ok, res = pcall(fn)
+	if saved then
+		inst.gemData, inst.level, inst.displayEffect, inst.enabled = saved.gemData, saved.level, saved.displayEffect, saved.enabled
+	else
+		gemList[index] = nil
+	end
+	if not ok then error(res, 0) end
+	return res
+end
+
+-- What each compatible support gem would do for a skill group.
+-- params: group (socket group index, default main), mode ("add", "replace" or "both"), fields,
+-- include_lineage (default true). PoE2 allows one support per gem family in a skill, so a candidate only
+-- replaces a gem of its own family (e.g. Bleed I -> Bleed III) or a support when its family is absent.
+-- Returns base stats, current supports with their value (delta if disabled) and candidate rows.
+-- Gem data has no level requirements for supports; tiers come from the name (I-V).
+function methods.rank_supports(params)
+	local groupIndex = tonumber(params.group) or build.mainSocketGroup
+	local group = build.skillsTab.socketGroupList[groupIndex]
+	if not group then
+		error("no socket group " .. tostring(params.group or groupIndex))
+	end
+	local activeSkills = group.displaySkillList or { }
+	if not activeSkills[1] then
+		error("socket group " .. groupIndex .. " has no active skill")
+	end
+	local mode = params.mode or "both"
+	local fields = params.fields
+	local override = { mainSocketGroup = groupIndex }
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local base = pickStats(calcFunc(override), fields)
+
+	local present, familyAt = { }, { }
+	for index, gem in ipairs(group.gemList) do
+		if gem.gemData then
+			present[gem.gemData.id] = true
+			if gem.gemData.gemFamily then familyAt[gem.gemData.gemFamily] = index end
+		end
+	end
+	local usedElsewhere = { }
+	for i, other in ipairs(build.skillsTab.socketGroupList) do
+		if i ~= groupIndex then
+			for _, gem in ipairs(other.gemList or { }) do
+				if gem.gemData then usedElsewhere[gem.gemData.id] = true end
+			end
+		end
+	end
+
+	-- Value of the supports already in the group
+	local current = { }
+	for index, gem in ipairs(group.gemList) do
+		if gem.gemData and gem.gemData.grantedEffect.support and gem.enabled ~= false then
+			local stats = withGem(group.gemList, index, false, function() return pickStats(calcFunc(override), fields) end)
+			local value = object()
+			for k, v in pairs(diffStats(stats, base)) do value[k] = v end
+			current[#current + 1] = { index = index, gem = gem.gemData.name, family = gem.gemData.gemFamily, value = value }
+		end
+	end
+
+	local candidates = { }
+	for _, gemData in pairs(build.data.gems) do
+		local ge = gemData.grantedEffect
+		if ge and ge.support and not ge.legacy and not ge.fromItem and not ge.fromTree and not present[gemData.id]
+			and (params.include_lineage ~= false or not ge.isLineage) then
+			for _, activeSkill in ipairs(activeSkills) do
+				if calcLib.canGrantedEffectSupportActiveSkill(ge, activeSkill) then
+					candidates[#candidates + 1] = gemData
+					break
+				end
+			end
+		end
+	end
+	table.sort(candidates, function(a, b) return a.name < b.name end)
+
+	local slots = { }
+	if mode == "replace" or mode == "both" then
+		for _, cur in ipairs(current) do
+			slots[#slots + 1] = { index = cur.index, action = "replace", replaces = cur.gem, family = cur.family }
+		end
+	end
+	if mode == "add" or mode == "both" then
+		slots[#slots + 1] = { index = #group.gemList + 1, action = "add" }
+	end
+
+	local rows = { }
+	for _, gemData in ipairs(candidates) do
+		local family = gemData.gemFamily
+		local familySlot = family and familyAt[family]
+		for _, slot in ipairs(slots) do
+			-- One support per family: same-family gems may only replace each other
+			local allowed = not familySlot or (slot.action == "replace" and slot.index == familySlot)
+			if allowed then
+				local ok, stats = pcall(withGem, group.gemList, slot.index, gemData, function()
+					return pickStats(calcFunc(override), fields)
+				end)
+				if ok then
+					rows[#rows + 1] = {
+						gem = gemData.name,
+						gemId = gemData.id,
+						family = family,
+						tier = gemTier(gemData),
+						action = slot.action,
+						index = slot.index,
+						replaces = slot.replaces,
+						lineage = gemData.grantedEffect.isLineage or nil,
+						usedElsewhere = usedElsewhere[gemData.id] or nil,
+						stats = stats,
+						delta = diffStats(base, stats),
+					}
+				end
+			end
+		end
+	end
+	return {
+		group = groupIndex, skill = stripColors(group.displayLabel), gems = #group.gemList,
+		base = base, current = current, candidates = #candidates, rows = rows,
+	}
+end
+
+local function findGemByName(name)
+	local lower = tostring(name):lower()
+	for gemId, gemData in pairs(build.data.gems) do
+		if gemData.name and gemData.name:lower() == lower and not (gemData.grantedEffect and gemData.grantedEffect.legacy) then
+			return gemId, gemData
+		end
+	end
+	error("unknown gem: " .. tostring(name))
+end
+
+-- Put a gem into a socket group, as choosing it in the Skills tab does (headless only).
+-- params: gem (name), group (default main), replaces (name of the gem to swap out) or index; without
+-- either the gem is added at the end. Optional level, quality.
+function methods.replace_gem(params)
+	local groupIndex = tonumber(params.group) or build.mainSocketGroup
+	local group = build.skillsTab.socketGroupList[groupIndex]
+	if not group then
+		error("no socket group " .. tostring(params.group or groupIndex))
+	end
+	local gemId, gemData = findGemByName(params.gem)
+	local index = tonumber(params.index)
+	if not index and params.replaces then
+		for i, gem in ipairs(group.gemList) do
+			if (gem.gemData and gem.gemData.name or gem.nameSpec or ""):lower() == tostring(params.replaces):lower() then
+				index = i
+			end
+		end
+		if not index then
+			error("gem '" .. tostring(params.replaces) .. "' is not in socket group " .. groupIndex)
+		end
+	end
+	index = index or (#group.gemList + 1)
+	local inst = group.gemList[index]
+	if not inst then
+		inst = { nameSpec = "", level = 1, quality = build.skillsTab.defaultGemQuality or 0, enabled = true,
+			enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0 }
+		group.gemList[index] = inst
+	end
+	inst.gemId = gemId
+	inst.skillId = nil
+	inst.enabled = true
+	build.skillsTab:ProcessSocketGroup(group)
+	inst.level = tonumber(params.level) or build.skillsTab:ProcessGemLevel(inst.gemData)
+	inst.naturalMaxLevel = inst.level
+	if params.quality then inst.quality = tonumber(params.quality) end
+	build.skillsTab:ProcessSocketGroup(group)
+	build.skillsTab:AddUndoState()
+	recalc()
+	return methods.summary({}).socketGroups[groupIndex]
+end
+
+-- ---------------------------------------------------------------------------
+-- Affix values: what each affix that can roll on a slot's base would add to the build
+-- ---------------------------------------------------------------------------
+
+-- "+(10-15)% to Fire Resistance" and "+12% to Fire Resistance" -> "+#% to fire resistance"
+local function normaliseModText(line)
+	return (line:gsub("%(%-?[%d%.]+%-%-?[%d%.]+%)", "#"):gsub("%-?%d+%.?%d*", "#"):gsub("%s+", " "):lower())
+end
+
+-- params: slot (required), base (optional base name to evaluate a fresh rare of that base instead of the
+-- equipped item), item_level (max mod level; default the item's level, else 82), tiers ("best" or "all"),
+-- types (list, default Prefix and Suffix), fields
+function methods.affix_values(params)
+	local slotName = params.slot
+	local slot = slotName and build.itemsTab.slots[slotName]
+	if not slot then
+		error("unknown slot: " .. tostring(slotName))
+	end
+	local item
+	if params.base then
+		item = newItem("Rarity: RARE\nPoB2AI Test\n" .. params.base)
+	else
+		item = slot.selItemId and build.itemsTab.items[slot.selItemId]
+		if not item then
+			error("no item equipped in " .. slotName .. "; pass base")
+		end
+	end
+	local itemLevel = tonumber(params.item_level) or item.itemLevel or 82
+	local wantTypes = { }
+	for _, t in ipairs(params.types or { "Prefix", "Suffix" }) do wantTypes[t] = true end
+
+	-- Pool of affixes that can roll on this base at this item level
+	local pool = { }
+	local byText, byPair = { }, { }
+	for modId, mod in pairs(item.affixes or { }) do
+		if (mod.type == "Prefix" or mod.type == "Suffix") and mod[1] and item:GetModSpawnWeight(mod) > 0 then
+			if mod[2] then
+				byPair[normaliseModText(mod[1]) .. "\n" .. normaliseModText(mod[2])] = mod
+			else
+				byText[normaliseModText(mod[1])] = mod
+			end
+			if wantTypes[mod.type] and (mod.level or 1) <= itemLevel then
+				pool[#pool + 1] = { id = modId, mod = mod }
+			end
+		end
+	end
+	-- Which groups/types the current explicit mods already occupy (matched by text; two-line hybrid mods
+	-- first, so their lines are not counted as separate affixes). Approximate for imported items.
+	local taken, counts = { }, { Prefix = 0, Suffix = 0, unknown = 0 }
+	if not params.base then
+		local lines = item.explicitModLines or { }
+		local i = 1
+		while lines[i] do
+			local known, width
+			if lines[i + 1] then
+				known = byPair[normaliseModText(lines[i].line) .. "\n" .. normaliseModText(lines[i + 1].line)]
+				width = 2
+			end
+			if not known then
+				known, width = byText[normaliseModText(lines[i].line)], 1
+			end
+			if known then
+				taken[known.group] = true
+				counts[known.type] = (counts[known.type] or 0) + 1
+			else
+				counts.unknown = counts.unknown + 1
+			end
+			i = i + (known and width or 1)
+		end
+	end
+	if params.tiers ~= "all" then
+		-- Keep the highest tier (level) available per group and type
+		local best = { }
+		for _, entry in ipairs(pool) do
+			local key = entry.mod.type .. ":" .. tostring(entry.mod.group)
+			if not best[key] or (entry.mod.level or 0) > (best[key].mod.level or 0) then
+				best[key] = entry
+			end
+		end
+		pool = { }
+		for _, entry in pairs(best) do pool[#pool + 1] = entry end
+	end
+	table.sort(pool, function(a, b) return a.id < b.id end)
+
+	local fields = params.fields
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local baseOutput = calcFunc(params.base and { repSlotName = slotName, repItem = item } or { })
+	local base = pickStats(baseOutput, fields)
+	local rows = { }
+	for _, entry in ipairs(pool) do
+		local mod = entry.mod
+		local ok, res = pcall(function()
+			local test = new("Item"):Item(item:BuildRaw())
+			test.id = item.id
+			for _, line in ipairs(mod) do
+				table.insert(test.explicitModLines, { line = line, modTags = mod.modTags, [mod.type] = true })
+			end
+			test:BuildAndParseRaw()
+			return pickStats(calcFunc({ repSlotName = slotName, repItem = test }), fields)
+		end)
+		if ok then
+			local lines = { }
+			for i, line in ipairs(mod) do lines[i] = line end
+			rows[#rows + 1] = {
+				modId = entry.id,
+				affix = mod.affix,
+				type = mod.type,
+				group = mod.group,
+				level = mod.level,
+				lines = lines,
+				tags = mod.modTags,
+				groupTaken = taken[mod.group] or nil,
+				stats = res,
+				delta = diffStats(base, res),
+			}
+		end
+	end
+	return {
+		slot = slotName,
+		item = item.name,
+		itemLevel = itemLevel,
+		rarity = item.rarity,
+		affixCounts = counts,
+		base = base,
+		rows = rows,
+	}
+end
+
 -- Config tab inputs (enemy level, resistance penalty, conditions...). params.vars: optional list of names.
 -- Unset inputs fall back to PoB defaults, reported in `defaults` for the requested or known vars.
 function methods.get_config(params)
@@ -731,7 +1061,7 @@ end
 -- open_build is the one exception: agents may open a build in the window when a task needs it.
 local guiAllowed = {
 	info = true, summary = true, stats = true, export_build = true, what_if = true,
-	search_uniques = true, find_nodes = true, get_config = true,
+	search_uniques = true, find_nodes = true, get_config = true, rank_supports = true, affix_values = true,
 	compare_add = true, compare_list = true, compare_remove = true, compare_clear = true,
 	open_build = true,
 }
