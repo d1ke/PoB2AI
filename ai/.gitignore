@@ -6,3 +6,4 @@ dist/
 local/
 .gui_bridge.json
 .gui_bridge.log
+.venv/

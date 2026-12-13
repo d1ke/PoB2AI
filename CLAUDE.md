@@ -33,8 +33,8 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
 
 ## Агентский слой: `ai/` (Python-пакет `pob2ai`)
 
-Решение: основа — Python-библиотека + CLI (без сторонних зависимостей); MCP при необходимости —
-тонкая обёртка поверх неё. Всё своё — в `ai/`, `src/` не трогаем.
+Решение: основа — Python-библиотека + CLI (без сторонних зависимостей); MCP — тонкая опциональная обёртка
+поверх неё (`toolbox.py` + `mcp_server.py`, см. ниже). Всё своё — в `ai/`, `src/` не трогаем.
 
 - `ai/pob2ai/lua/methods.lua` — **методы движка** (общие для headless и GUI): `info`, `new_build`,
   `load_build`, `export_build`, `summary`, `stats`, `set_level`, `add_skill`, `set_main_skill`, `equip_item`,
@@ -80,7 +80,8 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   `check_ascii` отклоняет такие метки. С пользователем при этом общаемся на его языке (сейчас русский).
   В `propose-batch` варианты — `{comment, price, changes}`. Готовую метку (`label`) — только если стандарт не подходит.
   **Проверка глазами:** `gui.screenshot()` / CLI `gui-screenshot` — окно само сохраняет снимок
-  (`TakeScreenshot` → `runtime/SimpleGraphic/Screenshots/*.jpg`), путь можно открыть Read'ом.
+  (`TakeScreenshot` → `runtime/SimpleGraphic/Screenshots/*.jpg` того checkout'а, чей `ai/.gui_bridge.json`
+  использован для подключения — так работает и из worktree с `POB2AI_GUI_INFO`), путь можно открыть Read'ом.
   Исключение — `open_build` (`gui.open_build(path=…)`, CLI `gui-open`): агент может открыть билд в окне сам,
   когда это нужно для задачи (просьба пользователя не требуется). Отказывает, если в окне несохранённые
   изменения (импортированный билд PoB тоже считает несохранённым); `discard_unsaved` — только с явного согласия. Перезапуск окна: запустить exe (см. ниже),
@@ -94,8 +95,10 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   `cli.py` — `python -m pob2ai <cmd>` (JSON на выходе), `paths.py` — поиск репо/LuaJIT
   (env `POB2AI_REPO`, `POB2AI_LUAJIT`).
 - Тесты: `cd ai && python -m unittest discover -s tests -v` (юнит + интеграционные на реальном движке,
-  ~30 с). Меняешь протокол или методы движка — добавь тест в `ai/tests/test_engine.py`; мост тестируется через
+  ~1,5 мин). Меняешь протокол или методы движка — добавь тест в `ai/tests/test_engine.py`; мост тестируется через
   `ai/tests/bridge_harness.lua` (мост внутри headless PoB в режиме "gui") — `ai/tests/test_gui_bridge.py`.
+  MCP-слой — `ai/tests/test_mcp_server.py` (Toolbox на движке и на стенде моста, SDK-клиент in-process и stdio
+  end-to-end); без SDK эти тесты пропускаются, полный прогон — `.venv\Scripts\python -m unittest discover -s tests`.
   Фикстура реального билда: `ai/tests/fixtures/druid_lvl26_2026-12-13.xml` (Druid 26, хеш персонажа удалён).
   Личные билды пользователя — в `ai/local/` (git-ignored); в dev-режиме GUI PoB берёт билды из `src/Builds/`.
 - GUI из репозитория: `runtime\Path{space}of{space}Building-PoE2.exe` (имя файла в репо буквально с `{space}`),
@@ -108,7 +111,9 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   только заменяет его; у саппортов в данных нет требований уровня, тир — по I–V в имени), `affix_values`
   (занятые группы и число префиксов/суффиксов предмета определяются сопоставлением текста — приблизительно),
   `replace_gem`, правка предмета — `PobEngine.add_item_mod(slot, lines)` (диапазоны → ролл `roll`).
-  Изменения для предложений: `{"gem": {name, replaces}}`, `{"add_mod": {slot, lines}}` (см. `apply_change`).
+  Изменения для предложений: `{"gem": {name, replaces}}`, `{"add_mod": {slot, lines}}`, `{"level": N}`,
+  `{"main_skill": i}` (см. `apply_change`). `propose_to_gui(..., source_xml=…)` — предложить готовый билд
+  (например спланированный в headless) вместо копии открытого; % в метке — всё равно к открытому билду.
   CLI: `advise-supports BUILD`, `advise-affixes BUILD --slot … [--base …] [--ilvl …]`.
 - `ai/pob2ai/market.py` — **цены** (poe.ninja, только economy-эндпоинты): `Market().unique_price("Title, Base")`,
   `currency_price(name)` (валюта, эссенции, руны, омены…), `rates()` (exalted/chaos за divine), `price_item(summary)`.
@@ -152,6 +157,31 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   Leech — теряется лич), предлагай вместе с вариантом без них.
   Оригиналы скриншотов — `ai/local/screenshots/` (если приложение сохранило файлы картинок). Скриншоты сами по себе в чат
   приходят без файлов — записывай их содержимое в эти JSON, с источником, датой и пометками о полноте.
+- `ai/pob2ai/toolbox.py` + `ai/pob2ai/mcp_server.py` — **MCP-сервер** для других агентов (Claude Code, Claude Desktop,
+  Cursor). `Toolbox` — логика инструментов без зависимостей: один долгоживущий headless-движок с «рабочим билдом»
+  (старт при первом вызове, ~2 с), подключение к окну по требованию (переподключается после перезапуска PoB),
+  `Market` на лигу пересоздаётся раз в 30 мин, все вызовы под одним замком (переборы, которые меняют и
+  восстанавливают билд, не перемешиваются). Ответы — компактный JSON: числа до 6 значащих цифр, без raw-текста
+  предметов (по запросу — `raw_items`), пустые поля выкинуты, из ошибок срезан Lua-префикс `file.lua:N:`.
+  `mcp_server.py` — только схемы входов (TypedDict + описания полей), описания инструментов, аннотации
+  read-only/destructive и `instructions` с правилами для агента. SDK — официальный `mcp` 2.x (в 2.x FastMCP
+  переименован в `MCPServer`; на Python 3.14 работает), опциональная зависимость `pip install -e ".[mcp]"` в
+  git-ignored `ai/.venv`. Запуск: `ai\.venv\Scripts\pob2ai-mcp.exe` (= `python -m pob2ai.mcp_server`, stdio);
+  `--transport streamable-http --port 8765` — только loopback, с защитой от DNS rebinding; `--gui-info` — файл
+  моста. Подключение (Claude Code `claude mcp add`, `.mcp.json`, Claude Desktop) — `ai/README.md`, раздел MCP.
+  Инструменты (28): билд — `load_build` (код/XML/файл/`from_window` — копия билда из окна), `new_build`, `summary`,
+  `stats`, `get_config`/`set_config`, `what_if`, `apply_changes` (всё или ничего), `export_build`, `search_uniques`,
+  `find_nodes`; советы — `rank_uniques`, `rank_nodes`, `rank_supports` / `best_support_set` (тир — как в библиотеке:
+  по умолчанию `max_uncut_tier="level"` (или `null`) — тиры, выпадающие на уровне билда, для первого персонажа лиги;
+  `5` — для следующих, `1`–`5` — явно, `"any"` — все гемы, вне окна огранки помечены `availability`; Lineage-гемы
+  `rank_supports` оставляет, в ответе `maxUncutTier`),
+  `rank_affixes`; рынок/крафт — `price`, `rates`, `exalt_odds`; окно — `gui_info`, `gui_open_build`,
+  `gui_propose`/`gui_propose_batch` (`source`: `window` — изменения к копии открытого билда, `headless` — рабочий
+  билд сервера как есть; стандартная метка, `expect_class`/`expect_level`; рабочий билд после предложений
+  восстанавливается), `gui_compare_list`/`gui_compare_remove`/`gui_compare_clear`, `gui_screenshot` (JPEG как
+  MCP image), `gui_text_width` (ширины текстов в px через `text_width` окна; `PobEngine.text_width`). Предмет можно задать именем уника: `{"unique": "Andvarius", "slot": "Ring 1"}`. `discard_unsaved` в
+  `gui_open_build` — только с явного согласия пользователя (так написано в схеме и в `instructions`).
+  Новый метод библиотеки, полезный агентам, — добавляй и в `Toolbox`/`mcp_server.py` (+ тест).
 - Конфиг: `get_config` / `set_config` (`resistancePenalty`, `enemyLevel`, условия). Импортированные билды часто
   без `resistancePenalty` → PoB берёт эндгеймовые −60%, для персонажа на кампании резисты занижены.
   **Квесты:** импорт не отмечает награды квестов (`questAct 1FreythornKing In The Mists` и т.п., список с актами и

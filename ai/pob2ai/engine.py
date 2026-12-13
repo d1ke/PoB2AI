@@ -58,6 +58,7 @@ class PobEngine:
         self._proc: subprocess.Popen[bytes] | None = None
         self._sock: socket.socket | None = None
         self._eof = False
+        self._window_repo: Path | None = None
         self.mode = "headless"
         self.info: dict[str, Any] = {}
 
@@ -117,6 +118,10 @@ class PobEngine:
         engine = cls(call_timeout=timeout * 30)
         engine.mode = "gui"
         engine._sock = sock
+        # The bridge writes its info file to <checkout>/ai/.gui_bridge.json: screenshots land in that checkout
+        window_repo = info_path.resolve().parent.parent
+        if (window_repo / "runtime").is_dir():
+            engine._window_repo = window_repo
         threading.Thread(target=engine._read_responses, args=(sock.makefile("rb"),), daemon=True).start()
         try:
             hello = engine._request("hello", {"token": bridge["token"]}, timeout)
@@ -488,7 +493,7 @@ class PobEngine:
 
     def screenshot(self, timeout: float = 15.0) -> Path:
         """Screenshot of the PoB window (GUI connections only); returns the saved image path."""
-        folder = paths.repo_root() / "runtime" / "SimpleGraphic" / "Screenshots"
+        folder = (self._window_repo or paths.repo_root()) / "runtime" / "SimpleGraphic" / "Screenshots"
         before = set(folder.glob("*")) if folder.is_dir() else set()
         self.call("screenshot")
         deadline = time.monotonic() + timeout
@@ -500,6 +505,11 @@ class PobEngine:
                 return path
             time.sleep(0.2)
         raise PobEngineError(f"no screenshot appeared in {folder} within {timeout}s")
+
+    def text_width(self, texts: Iterable[str], height: int = 16, font: str = "VAR") -> list[int]:
+        """Pixel widths of texts as the PoB window draws them (DrawStringWidth; GUI connections only),
+        e.g. to check that proposal labels line up. Dropdowns use height 16, font "VAR"."""
+        return self.call("text_width", texts=list(texts), height=height, font=font) or []
 
     # -- Compare tab (how suggestions are shown in the GUI) ----------------
 
@@ -542,8 +552,11 @@ class PobEngine:
 
     def apply_change(self, change: dict) -> None:
         """Apply one change to the build (headless only). Keys (any combination):
-        item {raw, slot}, add_nodes [...], remove_nodes [...], skill "<paste text>",
-        gem {name, group?, replaces? | index?, level?, quality?}, add_mod {slot, lines [...], roll?}."""
+        level N, item {raw, slot}, add_nodes [...], remove_nodes [...], skill "<paste text>",
+        gem {name, group?, replaces? | index?, level?, quality?}, add_mod {slot, lines [...], roll?},
+        main_skill <socket group index>."""
+        if change.get("level"):
+            self.set_level(change["level"])
         if "item" in change:
             item = change["item"]
             self.equip_item(item["raw"], slot=item.get("slot"), normalise=item.get("normalise", False))
@@ -560,6 +573,8 @@ class PobEngine:
         if "add_mod" in change:
             mod = change["add_mod"]
             self.add_item_mod(mod["slot"], mod["lines"], roll=mod.get("roll", 0.5))
+        if change.get("main_skill"):
+            self.set_main_skill(change["main_skill"])
 
 
 def propose_to_gui(
@@ -574,6 +589,7 @@ def propose_to_gui(
     price: float | None = None,
     exalted_per_divine: float | None = None,
     lang: str = "en",
+    source_xml: str | None = None,
 ) -> dict:
     """Copy the build open in the GUI, apply changes in a headless engine and add the result
     to the GUI's Compare tab. The user's open build is never modified.
@@ -581,6 +597,8 @@ def propose_to_gui(
     Label: pass `comment` (English: PoB fonts are ASCII-only) and `price` (divine; 0 = nothing to buy, None = unknown)
     to get the standard "AI [price] +X% DPS; +Y% EHP; comment" label, with DPS/EHP computed by the engine
     (see proposals.py); or pass a ready `label` as is.
+    source_xml: start from this build (e.g. one planned in the headless engine) instead of a copy of the open
+    build; the label's DPS/EHP are still relative to the open build.
     """
     from .proposals import DPS_FIELD, EHP_FIELD, label_from_stats
 
@@ -589,8 +607,12 @@ def propose_to_gui(
     own = headless is None
     engine = headless or PobEngine().start()
     try:
-        engine.load_build(xml=gui.export_xml())
-        base = engine.stats([DPS_FIELD, EHP_FIELD]) if comment is not None else None
+        if source_xml is None:
+            engine.load_build(xml=gui.export_xml())
+            base = engine.stats([DPS_FIELD, EHP_FIELD]) if comment is not None else None
+        else:
+            base = gui.stats([DPS_FIELD, EHP_FIELD]) if comment is not None else None
+            engine.load_build(xml=source_xml)
         for change in changes:
             engine.apply_change(change)
         if comment is not None:

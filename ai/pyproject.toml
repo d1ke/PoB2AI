@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,11 +8,16 @@ version = "0.1.0"
 description = "Python bridge to the Path of Building (PoE2) calculation engine for AI agents"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = []
+
+[project.optional-dependencies]
+# MCP server (pob2ai.mcp_server): the official MCP Python SDK. The library and CLI need nothing.
+mcp = ["mcp>=2.3,<3"]
 
 [project.scripts]
 pob2ai = "pob2ai.cli:main"
+pob2ai-mcp = "pob2ai.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["pob2ai*"]
