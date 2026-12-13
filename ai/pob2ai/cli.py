@@ -305,6 +305,16 @@ def cmd_craft_odds(args: argparse.Namespace) -> Any:
     return result
 
 
+def cmd_mod_support(args: argparse.Namespace) -> Any:
+    from .mod_support import report_output
+
+    categories = [c.strip() for value in args.category or [] for c in value.split(",") if c.strip()]
+    with PobEngine() as pob:
+        report = pob.mod_support(categories or None, fresh=args.fresh, max_owners=max(args.owners, 1))
+    return report_output(report, statuses=args.status, kinds=args.triage, limit=args.limit,
+                         owners=args.owners, summary_only=args.summary)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pob2ai", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -412,6 +422,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--expect-level", type=int, help="only propose if the open build has this level")
     with_fields(p)
     p.set_defaults(func=cmd_propose_batch)
+
+    # PoB coverage
+    p = sub.add_parser("mod-support", help="which mod lines PoB cannot parse yet, per data category, with triage")
+    p.add_argument("--category", action="append",
+                   help="affix:Item, affix:ItemNoWeight, affix:Corruption, affix:Desecrated, affix:Jewel, affix:Flask, "
+                        "affix:Charm, affix:Runes, unique, tree:Normal, tree:Notable, tree:Keystone, tree:ascendancy, "
+                        "or a prefix (affix, tree); repeatable or comma-separated (default: all)")
+    p.add_argument("--status", action="append", choices=["unsupported", "partial"], help="only these line statuses")
+    p.add_argument("--triage", action="append", choices=["parser", "mechanic", "no-effect", "untriaged"],
+                   help="only line groups with this triage")
+    p.add_argument("--fresh", action="store_true",
+                   help="re-parse with the current ModParser.lua instead of Data/ModCache.lua (use while editing the parser)")
+    p.add_argument("--summary", action="store_true", help="counts only, no line list")
+    p.add_argument("--limit", type=int, default=0, help="max line groups per category (0 = all)")
+    p.add_argument("--owners", type=int, default=5, help="owners (mod ids, unique or node names) shown per line group")
+    p.set_defaults(func=cmd_mod_support)
 
     # Market prices (poe.ninja)
     p = sub.add_parser("price", help="poe.ninja price of uniques or currency (in divine and exalted)")

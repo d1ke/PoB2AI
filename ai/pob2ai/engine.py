@@ -404,6 +404,25 @@ class PobEngine:
             params["allocated"] = allocated
         return self.call("find_nodes", **params) or []
 
+    def mod_support(
+        self,
+        categories: Iterable[str] | None = None,
+        fresh: bool = False,
+        max_owners: int = 8,
+    ) -> dict:
+        """Which mod lines PoB parses, per data category (headless only; a few seconds).
+
+        categories: e.g. ["affix:Item", "unique", "tree"] (a prefix selects all its categories).
+        fresh: re-parse with the current ModParser.lua instead of Data/ModCache.lua (~15 s).
+        Returns {source, categories: {name: {lines, ok, ignored, partial, unsupported}},
+        uniques: {total, withIssues}, lines: [{category, status, template, example, unparsed, count, owners}]};
+        see pob2ai.mod_support for percentages and triage.
+        """
+        params: dict[str, Any] = {"fresh": fresh, "maxOwners": max_owners}
+        if categories:
+            params["categories"] = list(categories)
+        return self.call("mod_support", **params)
+
     # -- mutations ---------------------------------------------------------
 
     def add_skill(self, text: str, main: bool = False) -> dict:
