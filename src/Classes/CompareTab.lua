@@ -53,9 +53,8 @@ local LAYOUT = {
 
 	-- Summary view columns
 	summaryCol1 = 10,
-	summaryCol2Right = 440,
-	summaryCol3Right = 580,
-	summaryCol4 = 600,
+	summaryColGap = 24,
+	summaryMaxNameWidth = 240,
 	summaryHeaderHeight = 38,
 
 	-- Items view
@@ -152,6 +151,7 @@ function CompareTabClass:CompareTab(primaryBuild)
 	-- Tooltip for calcs hover breakdown
 	self.calcsTooltip = new("Tooltip"):Tooltip()
 	self.calcsShowOnlyDifferences = true
+	self.summaryShowOnlyDifferences = true
 
 	-- Interactive config controls state
 	self.configControls = {}        -- { var -> { control, varData } }
@@ -774,6 +774,13 @@ function CompareTabClass:InitControls()
 	end, "Show only rows that differ between both builds. Disable to include unchanged rows.")
 	self.controls.calcsShowOnlyDifferencesCheck.shown = function()
 		return self.compareViewMode == "CALCS" and self:GetActiveCompare() ~= nil
+	end
+
+	self.controls.summaryShowOnlyDifferencesCheck = new("CheckBoxControl"):CheckBoxControl(nil, { 0, 0, 18 }, "Show only differences", function(state)
+		self.summaryShowOnlyDifferences = state
+	end, "Show only stats that differ between both builds. Disable to include unchanged stats.")
+	self.controls.summaryShowOnlyDifferencesCheck.shown = function()
+		return self.compareViewMode == "SUMMARY" and self:GetActiveCompare() ~= nil
 	end
 
 	-- ============================================================
@@ -3212,54 +3219,72 @@ function CompareTabClass:DrawSummary(vp, compareEntry)
 		return
 	end
 
-	local lineHeight = 18
+	local lineHeight = 16
 	local headerHeight = 22
 	local headerReserve = LAYOUT.summaryHeaderHeight
 	local scrollViewH = vp.height - headerReserve
 
-	-- Column positions (col3R and col4 shift right dynamically to avoid name overlap)
-	local col1 = LAYOUT.summaryCol1
-	local col2R = LAYOUT.summaryCol2Right
+	-- Stat comparison rows (built first so the columns can be sized to their content)
+	local displayStats = summaryUseMinion and self.primaryBuild.minionDisplayStats or self.primaryBuild.displayStats
+	local primaryActor = primaryMinionSkill and primaryEnvMain.minion or primaryEnvMain.player
+	local compareActor = compareMinionSkill and compareEnvMain.minion or compareEnvMain.player
+	local rows = self:GetStatRows(displayStats, primaryOutput, compareOutput, primaryActor, compareActor, self.summaryShowOnlyDifferences)
 
 	local primaryName = self:GetShortBuildName(self.primaryBuild.buildName)
 	local compareName = compareEntry.label or "Compare Build"
-	-- A long build label would push the value columns far apart; it is already shown in full in the
+	-- A long build label would make its column too wide; it is already shown in full in the
 	-- "Compare with" selector above, so the column gets a short header instead
-	if DrawStringWidth(headerHeight, "VAR", compareName) > LAYOUT.summaryCol3Right - col2R - 16 then
+	if DrawStringWidth(headerHeight, "VAR", compareName) > LAYOUT.summaryMaxNameWidth then
 		compareName = "Compare"
 	end
-	local primaryNameW = DrawStringWidth(headerHeight, "VAR", primaryName)
-	local compareNameW = DrawStringWidth(headerHeight, "VAR", compareName)
 
-	local minCol3R = col2R + compareNameW + 16
-	local maxCol3R = vp.width - 200
-	local col3R = m_min(m_max(LAYOUT.summaryCol3Right, minCol3R), maxCol3R)
-	local col4 = col3R + 20
+	-- Columns: stat name, difference (next to the name, as the most read pair), then both values
+	local labelW = DrawStringWidth(headerHeight, "VAR", "Stat")
+	local diffW = DrawStringWidth(headerHeight, "VAR", "Difference")
+	local primaryW = DrawStringWidth(headerHeight, "VAR", primaryName)
+	local compareW = DrawStringWidth(headerHeight, "VAR", compareName)
+	for _, row in ipairs(rows) do
+		if row.label then
+			labelW = m_max(labelW, DrawStringWidth(lineHeight, "VAR", row.label))
+			diffW = m_max(diffW, DrawStringWidth(lineHeight, "VAR", row.diffStr))
+			primaryW = m_max(primaryW, DrawStringWidth(lineHeight, "VAR", row.primaryStr))
+			compareW = m_max(compareW, DrawStringWidth(lineHeight, "VAR", row.compareStr))
+		end
+	end
+	local gap = LAYOUT.summaryColGap
+	local col1 = LAYOUT.summaryCol1
+	local colDiff = col1 + labelW + gap
+	local col2R = colDiff + diffW + gap + primaryW
+	local col3R = col2R + gap + compareW
 
 	SetViewport(vp.x, vp.y, vp.width, headerReserve)
 	SetDrawColor(1, 1, 1)
 	DrawString(col1, 4, "LEFT", headerHeight, "VAR", "^7Stat")
+	DrawString(colDiff, 4, "LEFT", headerHeight, "VAR", "^7Difference")
 	DrawString(col2R, 4, "RIGHT_X", headerHeight, "VAR", colorCodes.POSITIVE .. primaryName)
-	DrawString(col3R, 4, "RIGHT_X", headerHeight, "VAR",
-		colorCodes.WARNING .. compareName)
-	DrawString(col4, 4, "LEFT", headerHeight, "VAR", "^7Difference")
+	DrawString(col3R, 4, "RIGHT_X", headerHeight, "VAR", colorCodes.WARNING .. compareName)
 	SetDrawColor(0.5, 0.5, 0.5)
 	DrawImage(nil, 4, headerHeight + 8, vp.width - 8, 2)
 
+	-- "Show only differences" checkbox, in the header row after the last column
+	local onlyDiffCheck = self.controls.summaryShowOnlyDifferencesCheck
+	onlyDiffCheck.state = self.summaryShowOnlyDifferences and true or false
+	onlyDiffCheck.x = vp.x + col3R + gap * 2 + onlyDiffCheck.labelWidth
+	onlyDiffCheck.y = vp.y + 6
+
 	SetViewport(vp.x, vp.y + headerReserve, vp.width, scrollViewH)
 	local drawY = -self.scrollY
-
-	-- Stat comparison
-	local displayStats = summaryUseMinion and self.primaryBuild.minionDisplayStats or self.primaryBuild.displayStats
-	local primaryActor = primaryMinionSkill and primaryEnvMain.minion or primaryEnvMain.player
-	local compareActor = compareMinionSkill and compareEnvMain.minion or compareEnvMain.player
 
 	-- Cursor relative to the stat list viewport, for the row hover highlight
 	local cursorX, cursorY = GetCursorPos()
 	cursorX, cursorY = cursorX - vp.x, cursorY - (vp.y + headerReserve)
 	local listCursorY = (cursorX >= 0 and cursorX < vp.width and cursorY >= 0 and cursorY < scrollViewH) and cursorY or nil
 
-	drawY = self:DrawStatList(drawY, displayStats, primaryOutput, compareOutput, primaryActor, compareActor, col1, col4, col2R, col3R, vp.width, listCursorY)
+	if #rows == 0 and self.summaryShowOnlyDifferences then
+		DrawString(col1, drawY, "LEFT", lineHeight, "VAR", "^8No differences")
+		drawY = drawY + lineHeight + 1
+	end
+	drawY = self:DrawStatList(drawY, rows, lineHeight, col1, colDiff, col2R, col3R, vp.width, listCursorY)
 
 	-- ========================================
 	-- Compare Power Report section
@@ -3349,26 +3374,14 @@ function CompareTabClass:DrawSummary(vp, compareEntry)
 end
 
 
-function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compareOutput, primaryActor, compareActor, col1, col4, col2R, col3R, rowWidth, cursorY)
-	local lineHeight = 16
-
-	-- Row backgrounds: alternate shades within each section (restarting after a spacer) and a highlight
-	-- under the cursor, so a stat's name, values and difference are easy to follow across the columns
-	local rowIndex = 0
-	local function drawRowBackground()
-		rowIndex = rowIndex + 1
-		if not rowWidth then
-			return
+-- Rows of the Summary stat comparison: { label, labelColor, primaryStr, compareStr, compareColor, diffStr, diffColor }
+-- or { spacer = true } between sections. onlyDifferences drops rows whose values are equal in both builds.
+function CompareTabClass:GetStatRows(displayStats, primaryOutput, compareOutput, primaryActor, compareActor, onlyDifferences)
+	local rows = { }
+	local function addSpacer()
+		if #rows > 0 and not rows[#rows].spacer then
+			t_insert(rows, { spacer = true })
 		end
-		if cursorY and cursorY >= drawY and cursorY < drawY + lineHeight + 1 then
-			SetDrawColor(0.22, 0.22, 0.22)
-		elseif rowIndex % 2 == 0 then
-			SetDrawColor(0.12, 0.12, 0.12)
-		else
-			return
-		end
-		DrawImage(nil, 4, drawY, rowWidth - 8, lineHeight + 1)
-		SetDrawColor(1, 1, 1)
 	end
 
 	-- Get skill flags from each build's selected actor (player, or minion when the
@@ -3379,8 +3392,7 @@ function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compar
 	for _, statData in ipairs(displayStats) do
 		if not statData.stat and not statData.label then
 			-- Empty entry = section spacer (matches sidebar behavior)
-			drawY = drawY + 6
-			rowIndex = 0
+			addSpacer()
 		elseif statData.stat == "SkillDPS" then
 			-- Skip: multi-row SkillDPS doesn't fit compare layout
 		elseif statData.hideStat then
@@ -3433,30 +3445,57 @@ function CompareTabClass:DrawStatList(drawY, displayStats, primaryOutput, compar
 					end
 				end
 
-				-- Draw stat row
-				drawRowBackground()
-				local labelColor = statData.color or "^7"
-				DrawString(col1, drawY, "LEFT", lineHeight, "VAR", labelColor .. (statData.label or statData.stat))
-				DrawString(col2R, drawY, "RIGHT_X", lineHeight, "VAR", "^7" .. primaryStr)
-				DrawString(col3R, drawY, "RIGHT_X", lineHeight, "VAR", colorCodes.SPLITPERSONALITY .. compareStr)
-				if diffStr ~= "" then
-					DrawString(col4, drawY, "LEFT", lineHeight, "VAR", diffColor .. diffStr)
+				if diffStr ~= "" or not onlyDifferences then
+					t_insert(rows, {
+						label = statData.label or statData.stat, labelColor = statData.color or "^7",
+						primaryStr = primaryStr, compareStr = compareStr, compareColor = colorCodes.SPLITPERSONALITY,
+						diffStr = diffStr, diffColor = diffColor,
+					})
 				end
-				drawY = drawY + lineHeight + 1
 			end
 		elseif statData.label and statData.condFunc then
 			-- Label-only stat (e.g. "Chaos Resistance: Immune")
-			local labelColor = statData.color or "^7"
-			if statData.condFunc(primaryOutput) or statData.condFunc(compareOutput) then
+			local primaryShown = statData.condFunc(primaryOutput)
+			local compareShown = statData.condFunc(compareOutput)
+			if (primaryShown or compareShown) and (primaryShown ~= compareShown or not onlyDifferences) then
 				local valStr = statData.val or ""
-				local primaryShown = statData.condFunc(primaryOutput)
-				local compareShown = statData.condFunc(compareOutput)
-				drawRowBackground()
-				DrawString(col1, drawY, "LEFT", lineHeight, "VAR", labelColor .. statData.label)
-				DrawString(col2R, drawY, "RIGHT_X", lineHeight, "VAR", "^7" .. (primaryShown and valStr or "-"))
-				DrawString(col3R, drawY, "RIGHT_X", lineHeight, "VAR", colorCodes.WARNING .. (compareShown and valStr or "-"))
-				drawY = drawY + lineHeight + 1
+				t_insert(rows, {
+					label = statData.label, labelColor = statData.color or "^7",
+					primaryStr = primaryShown and valStr or "-", compareStr = compareShown and valStr or "-", compareColor = colorCodes.WARNING,
+					diffStr = "", diffColor = "^7",
+				})
 			end
+		end
+	end
+	if #rows > 0 and rows[#rows].spacer then
+		rows[#rows] = nil
+	end
+	return rows
+end
+
+-- Draw the rows from GetStatRows. Rows alternate a slightly lighter background within each section and the row
+-- under the cursor (cursorY, relative to the list viewport) is highlighted, so a stat is easy to follow across columns.
+function CompareTabClass:DrawStatList(drawY, rows, lineHeight, col1, colDiff, col2R, col3R, rowWidth, cursorY)
+	local rowIndex = 0
+	for _, row in ipairs(rows) do
+		if row.spacer then
+			drawY = drawY + 6
+			rowIndex = 0
+		else
+			rowIndex = rowIndex + 1
+			local shade = (cursorY and cursorY >= drawY and cursorY < drawY + lineHeight + 1) and 0.22 or (rowIndex % 2 == 0 and 0.12)
+			if shade then
+				SetDrawColor(shade, shade, shade)
+				DrawImage(nil, 4, drawY, rowWidth - 8, lineHeight + 1)
+				SetDrawColor(1, 1, 1)
+			end
+			DrawString(col1, drawY, "LEFT", lineHeight, "VAR", row.labelColor .. row.label)
+			if row.diffStr ~= "" then
+				DrawString(colDiff, drawY, "LEFT", lineHeight, "VAR", row.diffColor .. row.diffStr)
+			end
+			DrawString(col2R, drawY, "RIGHT_X", lineHeight, "VAR", "^7" .. row.primaryStr)
+			DrawString(col3R, drawY, "RIGHT_X", lineHeight, "VAR", row.compareColor .. row.compareStr)
+			drawY = drawY + lineHeight + 1
 		end
 	end
 	return drawY

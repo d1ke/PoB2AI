@@ -56,10 +56,11 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   **Правки `src/` форка** (при rebase на upstream сохранять): хук в `src/Launch.lua` (`launch:OnInit` грузит мост,
   `launch:OnFrame` вызывает `aiBridge:OnFrame()`, помечен комментарием `PoB2AI`); ширина поля «Compare with» в
   `CompareTab:UpdateBuildSelector` (поле подстраивается под самую длинную подпись 250–700 px, раскрытый список
-  до 900 px — нужно для длинных меток `AI: …`, годится и для upstream); заголовок колонки сравниваемого билда
-  на вкладке Summary (`CompareTab`, рядом с `summaryCol3Right`): длинная метка не помещается — пишется «Compare»,
-  иначе колонки значений разъезжаются на ширину метки (полная метка видна в «Compare with»); там же в
-  `DrawStatList` — чередование фона строк и подсветка строки под курсором; шаблоны в `ModParser.lua` + `ModCache.lua`
+  до 900 px — нужно для длинных меток `AI: …`, годится и для upstream); вкладка Summary в `CompareTab`
+  (`GetStatRows` + `DrawStatList`, тест `spec/System/TestCompareSummary_spec.lua`): колонки Stat | Difference |
+  билд | сравнение с шириной по содержимому, флажок «Show only differences» (по умолчанию включён, как в Calcs),
+  длинная метка сравниваемого билда в заголовке заменяется на «Compare» (полная видна в «Compare with»),
+  чередование фона строк и подсветка строки под курсором; шаблоны в `ModParser.lua` + `ModCache.lua`
   (см. `ai/MOD_SUPPORT.md`).
 - **Правила GUI-режима**: открытый билд принадлежит пользователю — в GUI разрешены только чтение, `what_if`
   и `compare_*`; правки делаются в headless-движке, результат показывается во вкладке Compare
