@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Iterable
 
 from .engine import PobEngine
-from .gamedata import support_gem_tier
+from .gamedata import support_gem_tier, uncut_support_gem_name
 
 if TYPE_CHECKING:
     from .market import Market
@@ -220,6 +220,10 @@ def rank_supports(
         if market is not None and entry["lineage"]:
             price = market.currency_price(entry["gem"])
             entry["price"] = price.to_dict() if price else None
+        elif market is not None and entry["uncutTier"]:
+            # Regular supports are cut from uncut support gems (tier N assumed from Level N)
+            price = market.currency_price(uncut_support_gem_name(entry["uncutTier"]))
+            entry["price"] = dict(price.to_dict(), assumed=True) if price else None
         rows.append(entry)
     rows.sort(key=lambda r: (r["replaceGain"] if r["replaceGain"] is not None else r["gain"]), reverse=True)
     return {"skill": raw["skill"], "group": raw["group"], "base": raw["base"], "current": raw["current"], "rows": rows}

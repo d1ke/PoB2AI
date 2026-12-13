@@ -40,3 +40,12 @@ def user_unlocked_tier() -> int | None:
     """Highest uncut support gem tier the user could cut when the table was recorded (None if unknown)."""
     unlocked = support_gem_tiers().get("userUnlockedTiers", {}).get("tiers") or []
     return max(unlocked) if unlocked else None
+
+
+def uncut_support_gem_name(tier: int) -> str:
+    """Market name of the uncut support gem assumed to give tier `tier` supports (tier N <- Level N).
+
+    Assumption: the cutting window's tiers I-V match "Uncut Support Gem (Level 1-5)" sold on the exchange
+    (poe.ninja lists exactly levels 1-5). Not confirmed in game yet.
+    """
+    return f"Uncut Support Gem (Level {tier})"

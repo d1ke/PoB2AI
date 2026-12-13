@@ -173,6 +173,14 @@ def cmd_compare_clear(args: argparse.Namespace) -> Any:
         gui.close()
 
 
+def _ex_per_div(args: argparse.Namespace) -> float | None:
+    """Exalted per divine for price labels (poe.ninja); None if the market is unreachable."""
+    try:
+        return Market(league=getattr(args, "league", None)).rates().get("exalted")
+    except MarketError:
+        return None
+
+
 def cmd_propose(args: argparse.Namespace) -> Any:
     from .engine import propose_to_gui
 
@@ -182,7 +190,11 @@ def cmd_propose(args: argparse.Namespace) -> Any:
     gui = PobEngine.connect_gui(wait=args.wait)
     try:
         gui.wait_for_build(_expect(args), wait=args.wait)
-        return propose_to_gui(gui, args.label, changes, show=not args.no_show, fields=_fields(args))
+        if bool(args.label) == bool(args.comment):
+            raise SystemExit("propose: give either --comment (standard label) or --label (as is)")
+        return propose_to_gui(gui, args.label, changes, show=not args.no_show, fields=_fields(args),
+                              comment=args.comment, price=args.price, lang=args.lang,
+                              exalted_per_divine=_ex_per_div(args) if args.comment else None)
     finally:
         gui.close()
 
@@ -199,13 +211,17 @@ def cmd_propose_batch(args: argparse.Namespace) -> Any:
             gui.compare_clear()
         with PobEngine() as headless:
             results = []
+            ex_per_div = _ex_per_div(args) if any("comment" in p for p in proposals) else None
             for i, proposal in enumerate(proposals):
                 show = args.show_last and i == len(proposals) - 1
                 try:
-                    results.append(propose_to_gui(gui, proposal["label"], proposal["changes"], headless=headless,
-                                                  show=show, fields=_fields(args)))
-                except PobEngineError as exc:
-                    results.append({"label": proposal["label"], "error": str(exc)})
+                    results.append(propose_to_gui(
+                        gui, proposal.get("label"), proposal["changes"], headless=headless, show=show,
+                        fields=_fields(args), comment=proposal.get("comment"), price=proposal.get("price"),
+                        exalted_per_divine=ex_per_div, lang=args.lang,
+                    ))
+                except (PobEngineError, ValueError) as exc:
+                    results.append({"label": proposal.get("label") or proposal.get("comment"), "error": str(exc)})
             return results
     finally:
         gui.close()
@@ -400,7 +416,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_compare_clear)
 
     p = sub.add_parser("propose", help="show a modified copy of the open build in PoB's Compare tab")
-    p.add_argument("--label", required=True, help="short description, shown as 'AI: <label>'")
+    p.add_argument("--comment", help="short description in the user's language; the label becomes "
+                                     "'AI [price] +X%% DPS; +Y%% EHP; <comment>' with DPS/EHP computed")
+    p.add_argument("--price", type=float, help="cost of the change in divine (0 = nothing to buy; omit if unknown)")
+    p.add_argument("--label", help="use this label as is instead of the standard one")
     p.add_argument("--changes", help="JSON file with a list of changes (what_if variant format)")
     p.add_argument("--item", action="append", help="file with item text to equip (repeatable)")
     p.add_argument("--slot", help="slot for --item (default: item's primary slot)")
@@ -410,11 +429,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     p.add_argument("--expect-class", help="only propose if the open build has this class (e.g. Druid)")
     p.add_argument("--expect-level", type=int, help="only propose if the open build has this level")
+    p.add_argument("--lang", default="ru", help="language of fixed words in labels (ru, en)")
+    p.add_argument("--league")
     with_fields(p)
     p.set_defaults(func=cmd_propose)
 
     p = sub.add_parser("propose-batch", help="several proposals from a JSON list of {label, changes}")
-    p.add_argument("file", help="JSON file: [{\"label\": ..., \"changes\": [...]}, ...]")
+    p.add_argument("file", help="JSON list of {comment, price?, changes} (standard label) or {label, changes}")
+    p.add_argument("--lang", default="ru", help="language of fixed words in labels (ru, en)")
+    p.add_argument("--league")
     p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for an idle PoB window to respond")
     p.add_argument("--show-last", action="store_true", help="switch the window to Compare on the last proposal")
     p.add_argument("--replace", action="store_true", help="remove earlier 'AI: ...' comparisons first")

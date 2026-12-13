@@ -534,20 +534,38 @@ class PobEngine:
 
 def propose_to_gui(
     gui: "PobEngine",
-    label: str,
-    changes: list[dict],
+    label: str | None = None,
+    changes: list[dict] | tuple = (),
     headless: "PobEngine | None" = None,
     show: bool = True,
     fields: Iterable[str] | str | None = None,
+    *,
+    comment: str | None = None,
+    price: float | None = None,
+    exalted_per_divine: float | None = None,
+    lang: str = "ru",
 ) -> dict:
     """Copy the build open in the GUI, apply changes in a headless engine and add the result
-    to the GUI's Compare tab. The user's open build is never modified."""
+    to the GUI's Compare tab. The user's open build is never modified.
+
+    Label: pass `comment` (in the user's language) and `price` (divine; 0 = nothing to buy, None = unknown)
+    to get the standard "AI [price] +X% DPS; +Y% EHP; comment" label, with DPS/EHP computed by the engine
+    (see proposals.py); or pass a ready `label` as is.
+    """
+    from .proposals import DPS_FIELD, EHP_FIELD, label_from_stats
+
+    if (label is None) == (comment is None):
+        raise ValueError("pass either label or comment")
     own = headless is None
     engine = headless or PobEngine().start()
     try:
         engine.load_build(xml=gui.export_xml())
+        base = engine.stats([DPS_FIELD, EHP_FIELD]) if comment is not None else None
         for change in changes:
             engine.apply_change(change)
+        if comment is not None:
+            stats = engine.stats([DPS_FIELD, EHP_FIELD])
+            label = label_from_stats(comment, base, stats, price, exalted_per_divine, lang)
         variant_xml = engine.export_xml()
     finally:
         if own:

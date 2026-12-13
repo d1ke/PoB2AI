@@ -998,8 +998,9 @@ local function getCompareTab()
 	return build.compareTab
 end
 
+-- Agent labels start with "AI " ("AI [price] +X% DPS; ...", see pob2ai/proposals.py) or "AI: "
 local function isAiLabel(label)
-	return type(label) == "string" and label:sub(1, #AI_PREFIX) == AI_PREFIX
+	return type(label) == "string" and label:match("^AI[ :]") ~= nil
 end
 
 function methods.compare_list()

@@ -110,6 +110,23 @@ class GuiBridgeTest(HarnessTestCase):
         self.assertIn(("My own comparison", False), labels)
         self.assertIn(("AI: ring with life and fire res", True), labels)
 
+    def test_standard_label(self):
+        import re
+
+        result = propose_to_gui(self.gui, comment="кольцо на жизнь и огонь", price=0.05,
+                                changes=[{"item": {"raw": RING, "slot": "Ring 1"}}],
+                                exalted_per_divine=100.0, fields=["CombinedDPS", "TotalEHP"])
+        match = re.fullmatch(r"AI \[5 ex\] ([+-]\d+)% DPS; ([+-]\d+)% EHP; кольцо на жизнь и огонь", result["label"])
+        self.assertIsNotNone(match, result["label"])
+        # The DPS/EHP in the label agree with PoB's own delta for the comparison
+        dps = 100 * result["delta"].get("CombinedDPS", 0) / result["base"]["CombinedDPS"]
+        self.assertEqual(int(match.group(1)), round(dps))
+        # Standard labels count as agent labels
+        self.assertTrue(next(e for e in self.gui.compare_list() if e["label"] == result["label"])["ai"])
+        self.assertNotIn(result["label"], [e["label"] for e in self.gui.compare_clear()])
+        with self.assertRaises(ValueError):
+            propose_to_gui(self.gui, "label", [], comment="and comment")
+
     def test_user_comparisons_are_protected(self):
         self.gui.compare_add(self.gui.export_xml(), "copy")
         entries = self.gui.compare_list()
