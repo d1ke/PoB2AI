@@ -1368,10 +1368,21 @@ function CompareTabClass:UpdateBuildSelector()
 	for i, entry in ipairs(self.compareEntries) do
 		t_insert(list, entry.label or ("Build " .. i))
 	end
-	self.controls.compareBuildSelect.list = list
+	local selector = self.controls.compareBuildSelect
+	selector.list = list
 	if self.activeCompareIndex > 0 and self.activeCompareIndex <= #list then
-		self.controls.compareBuildSelect.selIndex = self.activeCompareIndex
+		selector.selIndex = self.activeCompareIndex
 	end
+	-- Widen the selector to fit the longest build label (leaving room for the buttons to its right),
+	-- and let the opened list grow further so long labels stay readable
+	local lineHeight = selector.height - 4
+	local widest = 0
+	for _, label in ipairs(list) do
+		widest = m_max(widest, DrawStringWidth(lineHeight, "VAR", label))
+	end
+	selector.width = m_max(250, m_min(widest + 30, 700))
+	selector.maxDroppedWidth = 900
+	selector:CheckDroppedWidth(true)
 end
 
 -- Get the active comparison entry

@@ -53,8 +53,11 @@ Path of Building (PoB) — офлайн-калькулятор билдов Path
   работает подскрипт (`ui_main_c::Frame` в PathOfBuilding-SimpleGraphic). Поэтому мост держит спящий
   подскрипт-keep-alive, а в неактивном окне ждёт трафик через `socket.select` (≤100 мс/кадр ≈ 10 FPS в фоне).
   Без этого окно в фоне «молчит», а клиент висит до таймаута. `connect_gui(wait=…)` / `propose --wait` — ждать окно.
-  **Единственная правка `src/`** — хук в `src/Launch.lua` (`launch:OnInit` грузит мост, `launch:OnFrame` вызывает
-  `aiBridge:OnFrame()`), помечен комментарием `PoB2AI`; при rebase на upstream сохранять его.
+  **Правки `src/` форка** (при rebase на upstream сохранять): хук в `src/Launch.lua` (`launch:OnInit` грузит мост,
+  `launch:OnFrame` вызывает `aiBridge:OnFrame()`, помечен комментарием `PoB2AI`); ширина поля «Compare with» в
+  `CompareTab:UpdateBuildSelector` (поле подстраивается под самую длинную подпись 250–700 px, раскрытый список
+  до 900 px — нужно для длинных меток `AI: …`, годится и для upstream); шаблоны в `ModParser.lua` + `ModCache.lua`
+  (см. `ai/MOD_SUPPORT.md`).
 - **Правила GUI-режима**: открытый билд принадлежит пользователю — в GUI разрешены только чтение, `what_if`
   и `compare_*`; правки делаются в headless-движке, результат показывается во вкладке Compare
   (`propose_to_gui` / `python -m pob2ai propose`) с меткой `AI: …`. Агент может удалять только свои `AI:`-сравнения.
