@@ -7,6 +7,7 @@ runes, uniques, passive tree) and groups the lines PoB marks "(Not supported in 
     parser     the calculation already has the stat; only a ModParser.lua pattern is missing
     mechanic   PoB has no calculation for the mechanic (Glory, Remnants, Infusions, Archon, ...)
     no-effect  the line does not change PoB's numbers (gold, rarity, pickup range, on-kill recovery, ...)
+    data       the text in PoB's data is broken (a mod id or placeholder instead of the mod text)
     None       not triaged yet
 
 Triage is keyword based (TRIAGE_RULES, first match wins) and meant as a guide for picking work,
@@ -23,18 +24,17 @@ CATEGORY_ORDER = [
     "affix:Flask", "affix:Charm", "affix:Runes", "unique",
     "tree:Normal", "tree:Notable", "tree:Keystone", "tree:ascendancy",
 ]
-TRIAGE_KINDS = ("parser", "mechanic", "no-effect")
+TRIAGE_KINDS = ("parser", "mechanic", "no-effect", "data")
 
-# (kind, regex on the lower-cased template, reason). First match wins: verified parser gaps, then lines that
-# never affect PoB's numbers, then named mechanics, then generic "no effect" rules (not applied to lines that
-# mention damage), then generic rule-changing mods.
+# (kind, regex on the lower-cased template, reason). First match wins: verified parser gaps, broken data, then
+# lines that never affect PoB's numbers, then named mechanics, then generic "no effect" rules (not applied to
+# lines that mention damage), then generic rule-changing mods.
 _NO_DAMAGE = r"^(?!.*damage)"
 _RULES: list[tuple[str, str, str]] = [
-    # The calculation already has the stat; only the wording is missing (candidates for the next parser batch)
-    ("parser", r"of physical damage prevented recouped as",
-     "PhysicalDamageMitigated*PseudoRecoup exists in CalcDefence; needs the recoup wording"),
-    ("parser", r"^has \+# to (evasion rating|maximum energy shield|armour) per # player levels",
-     "local defences exist; needs a per-level local defence pattern"),
+    # The calculation already has the stat; only the wording is missing (candidates for the next parser batch).
+    # Batch 2 parsed every verified gap; add new ones here once checked against the calculation code.
+    # The text itself is broken in PoB's data
+    ("data", r"^unique\w+#$|soul crystal:", "mod id or placeholder instead of text in the unique data"),
     # Never a calculation input
     ("no-effect", r"gold|rarity of|quantity of|experience gain|fish|fishing|light radius|karui stone hook|feather lure",
      "loot / experience / fishing"),
@@ -43,7 +43,15 @@ _RULES: list[tuple[str, str, str]] = [
                   r"modifiers? (are|is) transformed|augment sockets?|^on corruption|bears the mark",
      "item crafting / socketing behaviour"),
     ("no-effect", r"select a|choose a|unlocks:|you discovered|you infiltrated|you secretly|enables a set of passives|"
-                  r"warband|reveal new passive|walk the paths", "ascendancy choice node (handled by the tree, no stats)"),
+                  r"warband|reveal new passive|walk the paths|free weapon mastery",
+     "ascendancy choice node (handled by the tree, no stats)"),
+    ("no-effect", r"overkill|on-kill effects|enemies you kill|enemies killed by|you kill with hits shatter|"
+                  r"also shock enemies in a|knock back", "on-kill and multi-target effects"),
+    ("no-effect", r"^used when|you can only socket|jewel socket$|prospero's coins|can only use a normal|"
+                  r"placement range|overencumbrance|by your offerings", "charm use triggers / item and tree restrictions"),
+    ("no-effect", r"^remove (a curse|ignite|all damaging ailments)|^grants (a (frenzy|power) charge|up to your maximum rage) on use|"
+                  r"totems regenerate|leeches #% of maximum life when|reduced life regeneration rate for",
+     "removing ailments, charges on use, totem or enemy regeneration (set in the config or not modelled)"),
     # Named mechanics PoB does not calculate yet
     ("mechanic", r"glory|valour|honourbound", "Glory / Valour"),
     ("mechanic", r"remnant", "Remnants"),
@@ -61,15 +69,15 @@ _RULES: list[tuple[str, str, str]] = [
     ("mechanic", r"fragment skill|fragment of divinity", "Fragment skills"),
     ("mechanic", r"boosted|vampirically", "Boosted skills"),
     ("mechanic", r"detonat|hazard|rearm|\btraps?\b", "Hazards / Detonators / Traps"),
-    ("mechanic", r"armour break|break armour|breaks? # armour|breaks? (# increased )?armour|fully broken|sunder|crushing blow|"
+    ("mechanic", r"armour break|break armour|breaks? # armour|breaks? (# ?%? increased )?armour|fully broken|sunder|crushing blow|"
                   r"\bcrush", "Armour Break"),
     ("mechanic", r"impale", "Impale extraction details"),
     ("mechanic", r"darkness|nightguard", "Nightguard"),
     ("mechanic", r"parry|parried|while blocking|blocking skill|damage blocked|blocked is", "Parry / active Block"),
     ("mechanic", r"surpassing chance to fire|additional projectile|number of projectiles|\bfork", "projectile count chances"),
-    ("mechanic", r"chance to (echo|repeat)|to be echoed|cascadable|repeatable", "Echo / Repeat chances"),
+    ("mechanic", r"chance to (echo|repeat)|to be echoed|echoed|cascadable|repeatable", "Echo / Repeat chances"),
     ("mechanic", r"cooldown use", "cooldown uses"),
-    ("mechanic", r"empowered", "Empowered attacks"),
+    ("mechanic", r"empower", "Empowered attacks"),
     ("mechanic", r"recoup effects|\bguard\b|increases and reductions to|transformed to apply|in radius",
      "recoup speed / Guard / jewel radius effects"),
     ("mechanic", r"spectral|abyssal wasting|gruelling madness|concentration|adapt|owl feather|wisp|\bstags?\b|"
@@ -78,14 +86,15 @@ _RULES: list[tuple[str, str, str]] = [
                   r"runefather|\btame|tamed|beasts?\b|volatility|withered", "ascendancy / unique-specific mechanic"),
     ("mechanic", r"undead|demons?\b|constructs?\b|high alert", "enemy type conditions"),
     ("mechanic", r"lucky|unlucky", "luck of enemy damage / crits"),
-    ("mechanic", r"^grants? (level # )?skill|^grants level|^trigger|triggers? level|^cast level|grants? sands of time|"
+    ("mechanic", r"^grants? (level # )?skill|^grants level|^trigger|to trigger|triggers? level|^cast level|grants? sands of time|"
                   r"^decimating strike|^divine flight", "granted or triggered skill"),
     ("mechanic", r"jagged ground|corrupted blood|anaemia|aggravat|buried blade|ready stance|\bmarks?\b|splash|"
                   r"thorns|leech can overflow|rolls only the minimum|\bground\b|exposure|debilitate",
      "ailment / weapon-specific mechanic"),
     ("mechanic", r"for each different|in the (last|past) (#|eight)|recently, up to|per enemy you've|for each enemy you've|"
-                  r"for each time you|per (blinded|ignited|frozen|shocked|pinned) enemy", "counters over time (no config input yet)"),
-    ("mechanic", r"when used|if used|recovery to minions|during (the )?effect|effect is not removed|alternating every|"
+                  r"for each time you|per (blinded|ignited|frozen|shocked|pinned) enemy|for each second|"
+                  r"per critical hit you've dealt", "counters over time (no config input yet)"),
+    ("mechanic", r"when used|if used|recovery to minions|during (the )?effect|effect is not removed|alternating every|when effect ends|"
                   r"every # seconds|until you take no damage|stay within", "flask / charm effect details and timers"),
     ("mechanic", r"movement speed|sprint", "movement speed rules"),
     # Generic: does not change DPS or EHP (only for lines that do not mention damage)
@@ -104,11 +113,40 @@ _RULES: list[tuple[str, str, str]] = [
     ("no-effect", r"duration of (ailments|chill|ignites?|shock) (on|inflicted on) you|on you expire", "self ailment duration"),
     ("no-effect", r"corpses?|offerings? have|reservation lasts|dodge roll avoids|attribute requirements|heavy stun|"
                   r"when stunned|are destroyed", "utility / requirements / stun"),
+    # Named mechanics that also appear in on-event / utility lines: matched only after the generic no-effect rules
+    ("mechanic", r"monster power|enemy's power", "monster Power"),
+    ("mechanic", r"deflect", "Deflection details"),
+    ("mechanic", r"energy shield recharge", "Energy Shield recharge rules"),
+    ("mechanic", r"consum", "consuming charges / ailments / Heat / Energy"),
+    ("mechanic", r"final strike", "Final Strikes"),
+    ("mechanic", r"spirit of the|possessed by", "Spirit possession (charm)"),
+    ("mechanic", r"pinned|pinning", "Pin"),
+    ("mechanic", r"banner", "Banners"),
+    ("mechanic", r"area penalties", "area resistance penalty (a config value, not per element)"),
+    ("mechanic", r"defend with #% of armour against", "armour against specific hits"),
+    ("mechanic", r"avoid death", "avoiding death"),
+    ("mechanic", r"within #m|within # metres?|further than #m", "distance conditions"),
+    ("mechanic", r"missing (mana|life|unreserved life|energy shield)", "scaling with missing resources"),
+    ("mechanic", r"^sacrifice|mana costs you pay|taken from mana before life", "Sacrifice / costs and damage taken from mana"),
+    ("mechanic", r"runic ward (cost|if possible)", "Runic Ward spending"),
+    ("mechanic", r"\bleech", "leech details"),
+    ("mechanic", r"unaffected by (bleeding|chill)|moving while bleeding|chance to be poisoned", "ailments on you"),
+    ("mechanic", r"projectiles return|in a circle|each arrow fired|summoned totems", "projectile behaviour / totem limits"),
+    ("mechanic", r"random element|rune socketed in equipped|strength requirements of equipped",
+     "random elements / socketed rune count / requirement-based stats (not computed)"),
+    ("mechanic", r"from equipped (boots|gloves|helmet)|socketed jewel", "defences or bonuses from one slot"),
+    ("mechanic", r"started taking damage over time|deal damage #% slower|electrocute", "damage-over-time timing / Electrocute"),
+    ("mechanic", r"^take #% less damage from hits$", "alternating every # seconds (the condition sits on the line above)"),
+    ("mechanic", r"explosive rhythm|explosive fervour|fear incarnate|fragile regrowth|champion of|thaumaturgical|"
+                  r"druidic prowess|bloodstone lance|runic influx|blood boils|ravenous|smoke cloud|tailwind|feather|conduit|"
+                  r"brinerot|infernal hounds|fists of stone|bonded modifiers|necrotic|\bdecay\b|reveal weaknesses|"
+                  r"ice crystals|blood loss|molten shower|bolt when firing", "ascendancy / unique-specific mechanic"),
     # Generic rule-changing lines
     ("mechanic", r"shrine|presence|allies|aura gems|minions?\b|companion|totems? (die|only|reserve)|"
                   r"no charge requirement|charm|flask", "allies / minions / flasks and charms details"),
     ("mechanic", r"spread|reflected|bypass|instead|contribut|as though|count as|does not|cannot|can't|^you take|"
                   r"taken as|is doubled|equal to", "rule-changing mod"),
+    ("mechanic", r"\brage\b", "Rage generation and loss"),
 ]
 TRIAGE_RULES: list[tuple[str, re.Pattern[str], str]] = [(k, re.compile(rx), why) for k, rx, why in _RULES]
 

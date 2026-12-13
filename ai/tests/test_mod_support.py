@@ -43,8 +43,14 @@ class TriageTest(unittest.TestCase):
         self.assertEqual(triage("#% increased Glory generation")[0], "mechanic")
         self.assertEqual(triage("Skills have #% chance to not remove Elemental Infusions but still count as consuming them")[0],
                          "mechanic")
-        self.assertEqual(triage("#% of Physical Damage prevented Recouped as Life")[0], "parser")
+        self.assertEqual(triage("#% of Physical Damage prevented Recouped as Energy Shield per monster Power")[0], "mechanic")
+        self.assertEqual(triage("UniqueColdDamageOnWeapon#")[0], "data")
         self.assertEqual(triage("Some brand new wording"), (None, None))
+
+    def test_named_mechanics_after_on_event_rules(self):
+        # "consum" names a mechanic, but recovery on consuming a charge is still an on-event gain
+        self.assertEqual(triage("Recover #% of maximum Life for each Endurance Charge consumed")[0], "no-effect")
+        self.assertEqual(triage("Freeze you inflict can be Consumed +# times before being removed")[0], "mechanic")
 
     def test_generic_no_effect_rules_skip_damage_lines(self):
         # "blind" alone is utility, but a damage line that counts blinded enemies needs a calculation
@@ -141,6 +147,19 @@ class ModSupportEngineTest(unittest.TestCase):
         self.assertAlmostEqual(variant["delta"]["PierceCount"], 1.5)
         self.assertLess(variant["delta"]["ManaCost"], 0)
 
+    def test_hand_wrap_defences_scale_with_level(self):
+        # Second parser batch: "Has +N to <defence> per 2 player levels" (hand wraps) is a local per-level defence
+        self.pob.new_build("Witch", level=50)
+        plain = "Rarity: Rare\nTest Wraps\nGauze Wraps\nQuality: 0"
+        wraps = plain + "\nHas +2 to Evasion Rating per 2 player levels\nHas +1 to maximum Energy Shield per 2 player levels"
+        fields = ["Evasion", "EnergyShield"]
+        result = self.pob.what_if([{"item": {"raw": plain, "slot": "Gloves"}},
+                                   {"item": {"raw": wraps, "slot": "Gloves"}}], fields)["variants"]
+        self.assertNotIn("error", result[0])
+        self.assertNotIn("error", result[1])
+        self.assertAlmostEqual(result[1]["delta"]["Evasion"] - result[0]["delta"]["Evasion"], 50)
+        self.assertAlmostEqual(result[1]["delta"]["EnergyShield"] - result[0]["delta"]["EnergyShield"], 25)
+
     def test_cli(self):
         out = io.StringIO()
         with redirect_stdout(out):
@@ -149,7 +168,7 @@ class ModSupportEngineTest(unittest.TestCase):
         result = json.loads(out.getvalue())
         self.assertEqual(list(result["summary"]), ["affix:Corruption"])
         self.assertLessEqual(len(result["lines"]), 1)
-        self.assertIn(result["lines"][0]["triage"], ("parser", "mechanic", "no-effect", None))
+        self.assertIn(result["lines"][0]["triage"], ("parser", "mechanic", "no-effect", "data", None))
 
 
 if __name__ == "__main__":
